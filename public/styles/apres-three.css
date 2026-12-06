@@ -104,3 +104,6 @@
 /* Après Three is full-bleed. The shared desktop layout frames every invitation as a card
    (48px body padding on a tan "surround"); turn that off for this invitation only. */
 body:has(.invitation-shell--apres), body.theme-frankie-birthday {padding:0; background-color:var(--apres-page-background, #DCE9F4);}
+
+/* Hidden RSVP section must stay hidden even though .rsvp sets its own display. */
+#rsvp[hidden] {display:none !important;}

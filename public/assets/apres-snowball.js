@@ -77,6 +77,9 @@
   // always lands somewhere visible, even when the section was already on screen.
   function arrive(dest, hash) {
     const reduce = prefersReducedMotion();
+    // The RSVP section starts hidden on Après Three; the RSVP tap is what reveals it.
+    const revealing = dest.hidden && dest.hasAttribute('data-reveal-on-rsvp');
+    if (revealing) dest.hidden = false;
     try { history.pushState(null, '', hash); } catch {}
     // Mouse/trackpad: put the cursor straight in the first field so guests can start typing.
     // Touch: focus the section quietly instead, so the keyboard doesn't jump up unasked.
@@ -92,6 +95,12 @@
       // Land with the heading near the top (not centered), so the empty end of the
       // full-height invitation section isn't left showing above the form.
       dest.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+      if (revealing) {
+        dest.animate(reduce
+          ? [{ opacity: 0 }, { opacity: 1 }]
+          : [{ opacity: 0, transform: 'translateY(28px)' }, { opacity: 1, transform: 'none' }],
+          { duration: reduce ? 150 : 520, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' });
+      }
       dest.animate?.([
         { backgroundColor: 'rgba(255,255,255,.9)' },
         { backgroundColor: 'rgba(255,255,255,0)' }

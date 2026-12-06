@@ -24,6 +24,26 @@ const apres = event.slug === 'frankie-third-birthday';
     </section>
     {!apres && <div data-event-details><EventDetails event={event} /></div>}
     <RsvpForm event={event} />
+    {apres && (
+      <script is:inline data-rsvp-gate={event.slug}>
+        /* Après Three: keep the RSVP section out of sight until a guest taps RSVP (the snowball
+           reveals it). Runs right after the section is parsed, so it never flashes. If this
+           script doesn't run, the form simply stays visible. */
+        (function () {
+          var gate = document.currentScript;
+          var section = document.getElementById('rsvp');
+          if (!gate || !section) return;
+          var hasReceipt = false;
+          try { hasReceipt = !!sessionStorage.getItem('mtg-rsvp-receipt:' + gate.getAttribute('data-rsvp-gate')); } catch (e) {}
+          if (location.hash === '#rsvp' || hasReceipt) return;
+          section.hidden = true;
+          section.setAttribute('data-reveal-on-rsvp', '');
+          window.addEventListener('hashchange', function () {
+            if (location.hash === '#rsvp' && section.hidden) { section.hidden = false; section.scrollIntoView(); }
+          });
+        })();
+      </script>
+    )}
     <PhotoActions event={event} />
     {!apres && <Footer hosts={event.hosts} />}
   </div>
