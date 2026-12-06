@@ -5,25 +5,27 @@ import EventDetails from './EventDetails.astro';
 import RsvpForm from './RsvpForm.astro';
 import Footer from './Footer.astro';
 import PhotoActions from './PhotoActions.astro';
+import ApresThreeInvite from './ApresThreeInvite.astro';
 
 interface Props { event: InvitationEvent }
 const { event } = Astro.props;
+const apres = event.slug === 'frankie-third-birthday';
 ---
 
-<div class="invitation-shell" id="invitation-top" data-invitation-lifecycle data-event-slug={event.slug} data-default-status={event.lifecycle.status}>
-  <div class="invitation-shell__art">
+<div class:list={['invitation-shell', { 'invitation-shell--apres': apres }]} id="invitation-top" data-invitation-lifecycle data-event-slug={event.slug} data-default-status={event.lifecycle.status}>
+  {apres ? <ApresThreeInvite event={event} /> : <div class="invitation-shell__art">
     <Hero event={event} />
-  </div>
+  </div>}
   <div class="invitation-shell__content">
     <section class="keepsake-summary" data-keepsake-summary hidden aria-labelledby="keepsake-title">
       <p class="section-kicker">A Made to Gather keepsake</p>
       <h2 id="keepsake-title">Remembering {event.title}</h2>
       <p>{event.lifecycle.archiveSummary ?? event.description[0]}</p>
     </section>
-    <div data-event-details><EventDetails event={event} /></div>
+    {!apres && <div data-event-details><EventDetails event={event} /></div>}
     <RsvpForm event={event} />
     <PhotoActions event={event} />
-    <Footer hosts={event.hosts} />
+    {!apres && <Footer hosts={event.hosts} />}
   </div>
 </div>
 
@@ -31,6 +33,15 @@ const { event } = Astro.props;
   const shell = document.querySelector<HTMLElement>('[data-invitation-lifecycle]');
   if (shell) {
     const slug = shell.dataset.eventSlug;
+    if (shell.dataset.defaultStatus === 'draft' && shell.classList.contains('invitation-shell--apres')) {
+      const intro = shell.querySelector<HTMLElement>('[data-rsvp-intro]');
+      const closed = shell.querySelector<HTMLElement>('[data-rsvp-closed]');
+      if (intro) intro.hidden = true;
+      if (closed) {
+        closed.textContent = 'RSVPs will open when the invitation is ready to share.';
+        closed.hidden = false;
+      }
+    } else {
     fetch(`/api/events/status/${slug}`, { headers: { Accept: 'application/json' } })
       .then(async (response) => {
         const result = await response.json().catch(() => null);
@@ -43,8 +54,12 @@ const { event } = Astro.props;
         if (summary) summary.hidden = lifecycle.status !== 'archived';
         const form = shell.querySelector<HTMLFormElement>('[data-rsvp-form]');
         const closed = shell.querySelector<HTMLElement>('[data-rsvp-closed]');
-        if (form) form.hidden = !lifecycle.rsvpOpen;
-        if (closed) closed.hidden = lifecycle.rsvpOpen;
+        const showingReceipt = shell.classList.contains('invitation-shell--apres') &&
+          Boolean(shell.querySelector('[data-confirmation]:not([hidden])'));
+        const another = shell.querySelector<HTMLButtonElement>('.rsvp--alpine [data-edit-response]');
+        if (another) another.disabled = !lifecycle.rsvpOpen;
+        if (form) form.hidden = showingReceipt || !lifecycle.rsvpOpen;
+        if (closed) closed.hidden = showingReceipt || lifecycle.rsvpOpen;
         if (lifecycle.status === 'archived') {
           const photos = shell.querySelector<HTMLElement>('[data-photo-actions]');
           const details = shell.querySelector<HTMLElement>('[data-event-details]');
@@ -54,13 +69,22 @@ const { event } = Astro.props;
       .catch(() => {
         const form = shell.querySelector<HTMLFormElement>('[data-rsvp-form]');
         const closed = shell.querySelector<HTMLElement>('[data-rsvp-closed]');
+        const another = shell.querySelector<HTMLButtonElement>('.rsvp--alpine [data-edit-response]');
+        if (another) another.disabled = true;
         if (form) form.hidden = true;
-        if (closed) { closed.hidden = false; closed.textContent = 'RSVP availability could not be confirmed. Please try again later.'; }
+        if (closed && !shell.querySelector('.rsvp--alpine [data-confirmation]:not([hidden])')) { closed.hidden = false; closed.textContent = 'RSVP availability could not be confirmed. Please try again later.'; }
       });
+    }
   }
 </script>
 
 <style>
+  .invitation-shell.invitation-shell--apres { --apres-page-background:#DCE9F4; display:block; max-width:none; border:0; box-shadow:none; background:var(--apres-page-background); }
+  .invitation-shell--apres .invitation-shell__content { background:var(--apres-page-background); }
+  .invitation-shell--apres[data-default-status="draft"] .invitation-shell__content { max-width:none; color:#102d43; }
+  .invitation-shell--apres[data-default-status="draft"] :global(.rsvp) { padding: 0 1.25rem 2rem; }
+  .invitation-shell--apres[data-default-status="draft"] :global(.rsvp::before) { display:none; }
+  .invitation-shell--apres[data-default-status="draft"] :global(.rsvp__closed) { max-width:36rem; margin:0 auto; padding:.8rem 0 0; border:0; border-top:1px solid #102d4355; background:transparent; color:inherit; font:400 .95rem/1.5 Jost,system-ui,sans-serif; text-align:center; }
   .keepsake-summary { padding: clamp(2rem, 7vw, 4rem) clamp(1.25rem, 8vw, 6rem); border-bottom: var(--border); text-align: center; }
   .keepsake-summary h2 { margin: .5rem auto 1rem; font-family: var(--font-display); font-size: clamp(2.5rem, 9vw, 5rem); line-height: 1; text-transform: none; }
   .invitation-shell--event-day [data-event-details] { background: color-mix(in srgb, var(--color-paper), var(--color-white) 24%); }

@@ -40,7 +40,7 @@ const birthdayTheme: EventTheme = {
 
 const frankieBirthdayTheme: EventTheme = {
   name: 'theme-frankie-birthday',
-  decorativeClasses: ['birthday-three', 'placeholder-artwork'],
+  decorativeClasses: ['birthday-three'],
   buttonStyle: 'pill',
   backgroundTreatment: 'plain',
   colors: correspondenceColors,
@@ -225,46 +225,50 @@ export const events: InvitationEvent[] = [
     hostFacingName: 'Frankie’s third birthday — January 2027',
     publishReviewComplete: false,
     indexing: 'noindex',
-    eyebrow: 'Three cheers for Frankie',
+    eyebrow: 'Frankie’s Third Birthday',
     title: 'Frankie’s Third Birthday',
-    subtitle: 'January 2027 · Details TBD',
+    subtitle: 'Hope to ski you there.',
 
     artwork: {
-      src: '/events/frankie-third-birthday/hero-placeholder.svg',
-      alt: 'Placeholder artwork for Frankie’s third birthday invitation',
-      width: 1200,
-      height: 900,
+      src: '/assets/frankie-apres-three-v4.webp',
+      alt: 'Hope to ski you there. A red gondola and skis against snowy alpine mountains.',
+      width: 1463,
+      height: 2048,
     },
 
     date: {
-      weekday: 'January',
-      monthDay: 'Date TBD',
+      weekday: 'Saturday',
+      monthDay: 'January 30',
       year: '2027',
     },
 
-    time: 'Time TBD',
+    time: '12–3 PM',
 
     calendar: {
+      start: '20270130T120000',
+      end: '20270130T150000',
       timeZone: 'America/Los_Angeles',
     },
 
     location: {
-      name: 'Location TBD',
-      address: 'Address TBD',
+      name: '',
+      address: 'Hillsboro, Oregon',
     },
-
     hostOnly: {
-      privateStreetAddress: 'HOST TO ADD BEFORE PUBLISHING',
+      privateVenueSecret: 'FRANKIE_PRIVATE_VENUE',
     },
 
     description: [
-      'Birthday invitation details are being planned. Host to replace this placeholder copy before publishing.',
+      'Celebrate Frankie’s third birthday at Après Three.',
     ],
+    wishlist: {
+      label: "Frankie's Wishlist",
+      href: 'https://www.amazon.com/registries/gl/guest-view/AQTAMJ75V0OV',
+    },
 
     details: [
-      { label: 'Where', text: 'TBD — host to edit' },
-      { label: 'Food', text: 'TBD — host to edit' },
-      { label: 'What to bring', text: 'TBD — host to edit' },
+      { label: 'Food & Drinks', text: 'Hot cocoa bar, birthday cake, and sweet and savory party snacks.' },
+      { label: 'Attire', text: 'Après-ski attire encouraged! Think cozy sweaters, retro ski gear, colorful knits, and winter accessories. Dress comfortably for indoor play.' },
     ],
 
     rsvpDeadline: 'TBD — host to edit',

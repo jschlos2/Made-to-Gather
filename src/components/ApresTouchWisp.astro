@@ -1,0 +1,153 @@
+<canvas class="touch-snow" data-touch-snow aria-hidden="true" hidden></canvas>
+
+<script>
+  /* Tap flutter (phones/tablets): a tap on the invitation releases a little poof of powder,
+     fine twinkling glitter and a few soft flakes that burst out, then flutter side to side
+     as they drift down. Same look as the desktop cursor flutter. Canvas, transform-free,
+     runs only while flakes are alive. Off for reduced motion, controls, forms and the snowball. */
+  const canvas = document.querySelector<HTMLCanvasElement>('[data-touch-snow]');
+  const paint = canvas?.getContext('2d');
+  const scope = canvas?.parentElement;                      // the whole invitation
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const interactive = 'a, button, input, select, textarea, label, form, summary, [contenteditable], [tabindex]:not([tabindex="-1"])';
+
+  if (canvas && paint && scope) {
+    const surface = canvas, ctx = paint;
+    type F = { x: number; y: number; vx: number; vy: number; t: number; life: number; r: number; seed: number; soft: boolean };
+    type Poof = { x: number; y: number; t: number };
+    const flakes: F[] = [];
+    const poofs: Poof[] = [];
+    const MAX = 320;
+    let frame = 0;
+    let tap: { id: number; x: number; y: number; start: number } | undefined;
+
+    const puff = document.createElement('canvas');
+    puff.width = puff.height = 64;
+    const pctx = puff.getContext('2d')!;
+    const g = pctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(.35, 'rgba(255,255,255,.55)');
+    g.addColorStop(.7, 'rgba(240,246,252,.15)');
+    g.addColorStop(1, 'rgba(240,246,252,0)');
+    pctx.fillStyle = g;
+    pctx.fillRect(0, 0, 64, 64);
+
+    function size() {
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      surface.width = Math.round(innerWidth * dpr);
+      surface.height = Math.round(innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function clear() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      tap = undefined;
+      flakes.length = 0;
+      poofs.length = 0;
+      surface.hidden = true;
+    }
+
+    function burst(x: number, y: number, now: number) {
+      poofs.push({ x, y, t: now });
+      const n = 38;
+      for (let i = 0; i < n && flakes.length < MAX; i++) {
+        const soft = i < 8;
+        // mostly up and out, like powder kicked off a ski
+        const angle = -Math.PI / 2 + (Math.random() - .5) * Math.PI * 1.5;
+        const speed = (soft ? .1 : .16) + Math.random() * (soft ? .14 : .3);
+        flakes.push({
+          x: x + (Math.random() - .5) * 10,
+          y: y + (Math.random() - .5) * 10,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          t: now,
+          life: 1300 + Math.random() * 1000,
+          r: soft ? 4.5 + Math.random() * 4.5 : 1.1 + Math.random() * 1.8,
+          seed: Math.random(),
+          soft,
+        });
+      }
+      if (!frame) { surface.hidden = false; frame = requestAnimationFrame(draw); }
+    }
+
+    function draw(now: number) {
+      frame = 0;
+      for (let i = flakes.length - 1; i >= 0; i--) if (now - flakes[i].t > flakes[i].life) flakes.splice(i, 1);
+      for (let i = poofs.length - 1; i >= 0; i--) if (now - poofs[i].t > 520) poofs.splice(i, 1);
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      if (!flakes.length && !poofs.length) { surface.hidden = true; return; }
+
+      // Powder poof: a quick soft bloom at the fingertip
+      for (const p of poofs) {
+        const k = (now - p.t) / 520;
+        const ease = 1 - (1 - k) ** 3;
+        const s = 50 + ease * 120;
+        ctx.globalAlpha = (1 - k) ** 2 * .55;
+        ctx.drawImage(puff, p.x - s / 2, p.y - s / 2, s, s);
+      }
+
+      for (const f of flakes) {
+        const ms = now - f.t;
+        const age = ms / f.life;
+        // burst decelerates (drag), then gravity takes over and the flake flutters as it falls
+        const travel = (1 - Math.exp(-ms / 260)) * 260;
+        const sway = Math.sin(ms * (.005 + f.seed * .004) + f.seed * 20) * (2 + 10 * Math.min(ms / 700, 1));
+        const px = f.x + f.vx * travel + sway;
+        const py = f.y + f.vy * travel + .000045 * ms * ms;
+        const fade = (1 - age) ** 1.2 * Math.min(1, ms / 60);
+        if (f.soft) {
+          ctx.globalAlpha = fade * .7;
+          const s = f.r * 4.5;
+          ctx.drawImage(puff, px - s / 2, py - s / 2, s, s);
+        } else {
+          const tw = .65 + .35 * Math.sin(ms * .02 + f.seed * 12);
+          // a faint cool rim so white specks still read over snow and on the light page
+          ctx.globalAlpha = fade * .2 * Math.min(1, ms / 260);   // rim fades in as the burst spreads, so the start isn't a gray clump
+          ctx.fillStyle = '#102d43';
+          ctx.beginPath(); ctx.arc(px, py + .4, f.r + .9, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = fade * tw;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(px, py, f.r, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      frame = requestAnimationFrame(draw);
+    }
+
+    function eligible(event: PointerEvent) {
+      return !reduced.matches && !document.hidden &&
+        event.pointerType === 'touch' && event.isPrimary &&
+        event.target instanceof Element && scope!.contains(event.target) &&
+        !event.target.closest(interactive) &&
+        !document.querySelector('.apres-snow-overlay, [data-snowball-rsvp][aria-busy="true"]');
+    }
+    const moved = (event: PointerEvent) => tap && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 10;
+
+    document.addEventListener('pointerdown', (event) => {
+      tap = eligible(event) ? { id: event.pointerId, x: event.clientX, y: event.clientY, start: event.timeStamp } : undefined;
+    }, { passive: true });
+    document.addEventListener('pointermove', (event) => {
+      if (tap?.id === event.pointerId && moved(event)) tap = undefined;
+    }, { passive: true });
+    document.addEventListener('pointercancel', () => { tap = undefined; }, { passive: true });
+    document.addEventListener('pointerup', (event) => {
+      const intentional = tap?.id === event.pointerId && !moved(event) && event.timeStamp - tap!.start <= 350 && eligible(event);
+      tap = undefined;
+      if (intentional) burst(event.clientX, event.clientY, performance.now());
+    }, { passive: true });
+
+    addEventListener('resize', () => { clear(); size(); });
+    reduced.addEventListener('change', clear);
+    document.addEventListener('visibilitychange', clear);
+    document.addEventListener('focusin', (event) => {
+      if (event.target instanceof Element && event.target.closest('[data-rsvp-form]')) clear();
+    });
+    size();
+  }
+</script>
+
+<style>
+  .touch-snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .touch-snow { display: none; } }
+</style>

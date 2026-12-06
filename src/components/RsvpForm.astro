@@ -2,6 +2,13 @@
 import type { InvitationEvent } from '../data/events';
 interface Props { event: InvitationEvent }
 const { event } = Astro.props;
+const alpine = event.slug === 'frankie-third-birthday';
+const confirmed = (value: string) => value.trim() && !/\bTBD\b|host to edit|to be announced/i.test(value);
+const dateConfirmed = [event.date.weekday, event.date.monthDay, event.date.year].every(confirmed);
+const showTime = !alpine || confirmed(event.time);
+const receiptTime = event.time.replace(/\b(\d{1,2})(?=\s*[–-]|\s+(?:AM|PM)\b)/g, (hour, offset, time) =>
+  time[offset - 1] === ':' ? hour : `${hour}:00`);
+const location = [event.location.name, event.location.address].filter(confirmed);
 const calendarParameters = event.calendar.start && event.calendar.end ? new URLSearchParams({
   action: 'TEMPLATE',
   text: event.title,
@@ -16,7 +23,7 @@ const rsvpCurveId = `rsvp-curve-${event.slug}`;
 const confirmationCurveId = `confirmation-curve-${event.slug}`;
 ---
 
-<section class="rsvp" id="rsvp" aria-labelledby="rsvp-title">
+<section class:list={['rsvp', { 'rsvp--alpine': alpine }]} id="rsvp" aria-labelledby="rsvp-title">
   <div class="rsvp__intro" data-rsvp-intro>
     <h2 id="rsvp-title" class:list={{ 'rsvp__arched-title': archedRsvpHeading }}>
       {archedRsvpHeading ? (
@@ -31,7 +38,7 @@ const confirmationCurveId = `confirmation-curve-${event.slug}`;
         </>
       ) : 'Will you be there?'}
     </h2>
-    <p>Please reply by {event.rsvpDeadline}. Your response will be saved when you submit it.</p>
+    {(!alpine || confirmed(event.rsvpDeadline)) && <p>Please reply by {event.rsvpDeadline}. Your response will be saved when you submit it.</p>}
   </div>
 
   <p class="rsvp__closed" data-rsvp-closed hidden>RSVPs are now closed. Thank you for helping us plan this gathering.</p>
@@ -54,13 +61,13 @@ const confirmationCurveId = `confirmation-curve-${event.slug}`;
         aria-describedby="mobile-number-help"
         required={event.rsvp.mobileRequired}
       />
-      <p class="field-help" id="mobile-number-help">We’ll use this number to confirm your RSVP and share important updates about this event.</p>
+      <p class="field-help" id="mobile-number-help">{alpine ? 'The host may text you about your RSVP or event updates.' : 'We’ll use this number to confirm your RSVP and share important updates about this event.'}</p>
     </div>
 
     <fieldset class="field field--full choice-group">
       <legend>Your response</legend>
-      <label><input type="radio" name="attendance" value="attending" required checked /> <span>Yes</span></label>
-      <label><input type="radio" name="attendance" value="declines" required /> <span>No</span></label>
+      <label><input type="radio" name="attendance" value="attending" required checked /> <span>{alpine ? "Yes, we'll be there!" : 'Yes'}</span></label>
+      <label><input type="radio" name="attendance" value="declines" required /> <span>{alpine ? "Sorry, we can't make it." : 'No'}</span></label>
     </fieldset>
 
     <div class="field count-field count-field--adults">
@@ -86,30 +93,43 @@ const confirmationCurveId = `confirmation-curve-${event.slug}`;
     </div>}
 
     {event.rsvp.message.enabled && <div class="field field--full field--message">
-      <label for="message">{event.rsvp.message.label} {!event.rsvp.message.required && <span>(optional)</span>}</label>
+      <label for="message">{event.rsvp.message.label} {!event.rsvp.message.required && !/\boptional\b/i.test(event.rsvp.message.label) && <span>(optional)</span>}</label>
       <textarea id="message" name="message" rows="3" maxlength="1000" required={event.rsvp.message.required}></textarea>
     </div>}
 
-    <button class="ticket-button field--full" type="submit" data-submit-button><span data-submit-label>Send RSVP</span></button>
+    <button class:list={['field--full', alpine ? 'apres-cta' : 'ticket-button']} type="submit" data-submit-button><span data-submit-label>Send RSVP</span></button>
     <p class="form-note field--full" data-form-status aria-live="polite" tabindex="-1"></p>
   </form>
 
   <div class="rsvp__confirmation" data-confirmation hidden tabindex="-1">
     <div class="confirmation__copy">
-      <h3>Thanks! Your RSVP has been received.</h3>
+      <h3 data-confirmation-title tabindex="-1">{alpine ? "You're on the guest list!" : 'Thanks! Your RSVP has been received.'}</h3>
+      {alpine && <p class="confirmation__receipt" data-confirmation-receipt>Your RSVP was received.</p>}
       <dl class="confirmation__details">
         <div><dt>Response</dt><dd data-confirmation-status>Attending</dd></div>
-        <div><dt>Guests</dt><dd data-confirmation-party>1 adult, 0 children</dd></div>
-        <div><dt>Date and time</dt><dd>{event.date.weekday}, {event.date.monthDay}, {event.date.year} · {event.time}</dd></div>
-        <div><dt>Location</dt><dd>{event.location.name && <>{event.location.name}<br /></>}{event.location.address}</dd></div>
+        <div data-party-summary><dt>Guests</dt><dd data-confirmation-party>1 adult, 0 children</dd></div>
+        {(!alpine || dateConfirmed) && <div data-confirmation-date><dt>{showTime ? 'Date and time' : 'Date'}</dt><dd>{event.date.weekday}, {event.date.monthDay}, {event.date.year}{showTime && (alpine ? <><br />{receiptTime}</> : ` · ${event.time}`)}</dd></div>}
+        {event.hostOnly?.privateVenueSecret ? <div data-private-location hidden><dt>Location</dt><dd><strong data-private-venue></strong><br /><span data-private-address></span></dd></div> :
+          alpine ? (location.length > 0 && <div><dt>Location</dt><dd>{location.join(' · ')}</dd></div>) : <div><dt>Location</dt><dd>{event.location.name && <>{event.location.name}<br /></>}{event.location.address}</dd></div>}
       </dl>
+      {alpine && <section class="confirmation__calendar" data-attending-calendar hidden aria-label="Add to Calendar">
+        <p><strong>Add to Calendar</strong></p>
+        <div class="confirmation__actions" data-calendar-links hidden>
+          <a data-calendar-google target="_blank" rel="noopener noreferrer">Google Calendar<span class="visually-hidden"> (opens in a new tab)</span></a>
+          <button type="button" data-calendar-download>Apple / Outlook Calendar</button>
+        </div>
+      </section>}
       <div class="confirmation__actions">
-        {calendarUrl && <a href={calendarUrl} target="_blank" rel="noopener noreferrer">Add to Calendar<span class="visually-hidden"> (opens in a new tab)</span></a>}
+        {event.hostOnly?.privateVenueSecret && <a class="apres-cta" data-private-directions hidden target="_blank" rel="noopener noreferrer">Get Directions<span class="visually-hidden"> (opens in a new tab)</span></a>}
+        {!alpine && calendarUrl && <a href={calendarUrl} target="_blank" rel="noopener noreferrer">Add to Calendar<span class="visually-hidden"> (opens in a new tab)</span></a>}
         {event.links?.map((link) => <a href={link.href} target="_blank" rel="noopener noreferrer">{link.label}<span class="visually-hidden"> (opens in a new tab)</span></a>)}
-        <a href="#invitation-top">Return to Invitation</a>
+        {!alpine && <a href="#invitation-top">Return to Invitation</a>}
       </div>
+      {alpine && event.wishlist && <div class="confirmation__wishlist" data-attending-wishlist hidden>
+        <a href={event.wishlist.href} target="_blank" rel="noopener noreferrer">View {event.wishlist.label}<span class="visually-hidden"> (opens in a new tab)</span></a>
+      </div>}
     </div>
-    <div class="confirmation__garden" data-confirmation-garden>
+    {!alpine && <div class="confirmation__garden" data-confirmation-garden>
       {archedRsvpHeading ? (
         <p class="confirmation__arched-signoff">
           <span class="visually-hidden" data-signoff-text>See you there!</span>
@@ -131,9 +151,12 @@ const confirmationCurveId = `confirmation-curve-${event.slug}`;
           <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
         </div>
       )}
+    </div>}
+    <div class:list={{ 'confirmation__management': alpine }}>
+      {alpine && <p class="confirmation__aside">Need to change your RSVP? Contact the host.</p>}
+      {!alpine && <p class="confirmation__aside">Another guest may use this device to send a separate response.</p>}
+      <button class="text-button" type="button" data-edit-response>{alpine ? 'RSVP for another household' : 'Submit another RSVP'}</button>
     </div>
-    <p class="confirmation__aside">Another guest may use this device to send a separate response.</p>
-    <button class="text-button" type="button" data-edit-response>Submit another RSVP</button>
   </div>
 </section>
 
@@ -151,10 +174,130 @@ const confirmationCurveId = `confirmation-curve-${event.slug}`;
   const submitLabel = document.querySelector<HTMLElement>('[data-submit-label]');
   const formStatus = document.querySelector<HTMLElement>('[data-form-status]');
   let isSubmitting = false;
+  function showPrivateLocation(location?: { venue: string; address: string }) {
+    const row = confirmation?.querySelector<HTMLElement>('[data-private-location]');
+    if (!row) return;
+    const venue = row.querySelector('[data-private-venue]');
+    const address = row.querySelector('[data-private-address]');
+    const directions = confirmation?.querySelector<HTMLAnchorElement>('[data-private-directions]');
+    if (venue) venue.textContent = location?.venue ?? '';
+    if (address) address.textContent = location?.address ?? '';
+    if (directions) {
+      directions.hidden = !location;
+      if (location) directions.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(location.address);
+      else directions.removeAttribute('href');
+    }
+    row.hidden = !location;
+  }
+  const alpineForm = form?.closest('.rsvp--alpine');
+  const receiptKey = `mtg-rsvp-receipt:${form?.dataset.eventSlug}`;
+  type Calendar = { google: string; ics: string };
+  type Receipt = { attending: boolean; name: string; adults: number; children: number; location?: { venue: string; address: string }; calendar?: Calendar };
+  let activeCalendar: Calendar | undefined;
+  const calendarGoogle = confirmation?.querySelector<HTMLAnchorElement>('[data-calendar-google]');
+  confirmation?.querySelector('[data-calendar-download]')?.addEventListener('click', () => {
+    if (!activeCalendar) return;
+    const url = URL.createObjectURL(new Blob([activeCalendar.ics], { type: 'text/calendar;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'frankie-apres-three.ics';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  function showAttendingActions(attending: boolean, calendar?: Calendar) {
+    activeCalendar = attending ? calendar : undefined;
+    const calendarSection = confirmation?.querySelector<HTMLElement>('[data-attending-calendar]');
+    const wishlist = confirmation?.querySelector<HTMLElement>('[data-attending-wishlist]');
+    if (calendarSection) calendarSection.hidden = !activeCalendar;
+    if (wishlist) wishlist.hidden = !attending;
+    const links = confirmation?.querySelector<HTMLElement>('[data-calendar-links]');
+    if (links) links.hidden = !activeCalendar;
+    if (activeCalendar) calendarGoogle?.setAttribute('href', activeCalendar.google);
+    else calendarGoogle?.removeAttribute('href');
+  }
+
+  function renderReceipt(receipt: Receipt) {
+    if (!form || !confirmation) return;
+    const { attending, name, adults, children, location } = receipt;
+    const title = confirmation.querySelector<HTMLElement>('[data-confirmation-title]');
+    const note = confirmation.querySelector('[data-confirmation-receipt]');
+    if (title) title.textContent = attending ? "You're on the guest list!" : 'Thanks for letting us know.';
+    if (note) note.textContent = name ? `${name}, we received your RSVP.` : 'We received your RSVP.';
+    if (confirmationStatus) confirmationStatus.textContent = attending ? 'Attending' : 'Unable to attend';
+    if (confirmationParty) confirmationParty.textContent = `${adults} adult${adults === 1 ? '' : 's'}, ${children} ${children === 1 ? 'child' : 'children'}`;
+    for (const row of confirmation.querySelectorAll<HTMLElement>('[data-party-summary], [data-confirmation-date]')) row.hidden = !attending;
+    showPrivateLocation(attending ? location : undefined);
+    showAttendingActions(attending, receipt.calendar);
+    if (rsvpIntro) rsvpIntro.hidden = true;
+    form.hidden = true;
+    confirmation.hidden = false;
+    title?.focus({ preventScroll: true });
+    title?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+
+  if (alpineForm) {
+    try {
+      const saved = sessionStorage.getItem(receiptKey);
+      if (saved) renderReceipt(JSON.parse(saved));
+    } catch { /* Storage may be disabled. The current submission can still be shown. */ }
+  }
+  const fieldNames: Record<string, string> = { dietaryRestrictions: 'dietary' };
+
+  function fieldError(name: string, message: string) {
+    const input = form?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${fieldNames[name] ?? name}"]`);
+    const field = input?.closest('.field');
+    if (!input || !field) return null;
+    const id = `rsvp-error-${name}`;
+    let error = field.querySelector<HTMLElement>(`#${id}`);
+    if (!error && message) {
+      error = document.createElement('p');
+      error.id = id;
+      error.className = 'rsvp-field-error';
+      field.append(error);
+    }
+    if (error) { error.textContent = message; error.hidden = !message; }
+    for (const control of field.querySelectorAll('input, textarea')) {
+      const descriptions = new Set((control.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean));
+      if (message) { descriptions.add(id); control.setAttribute('aria-invalid', 'true'); }
+      else { descriptions.delete(id); control.removeAttribute('aria-invalid'); }
+      if (descriptions.size) control.setAttribute('aria-describedby', [...descriptions].join(' '));
+      else control.removeAttribute('aria-describedby');
+    }
+    return input;
+  }
+
+  function syncAttendance() {
+    if (!alpineForm || !form) return;
+    const declines = form.querySelector<HTMLInputElement>('[value="declines"]')?.checked;
+    for (const field of form.querySelectorAll<HTMLElement>('.count-field, .field--dietary')) {
+      field.hidden = Boolean(declines);
+      for (const control of field.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button')) control.disabled = Boolean(declines);
+    }
+    if (declines) for (const name of ['adults', 'children', 'dietaryRestrictions']) fieldError(name, '');
+  }
+
+  if (alpineForm && form) {
+    form.noValidate = true;
+    form.addEventListener('input', (event) => {
+      const input = event.target;
+      if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) {
+        fieldError(input.name === 'dietary' ? 'dietaryRestrictions' : input.name, '');
+      }
+    });
+    form.addEventListener('change', syncAttendance);
+    syncAttendance();
+  }
 
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (isSubmitting || !form.reportValidity() || !confirmation || !submitButton) return;
+    if (isSubmitting || !confirmation || !submitButton) return;
+    if (alpineForm) {
+      const controls = [...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')];
+      for (const control of controls) fieldError(control.name === 'dietary' ? 'dietaryRestrictions' : control.name, control.willValidate && !control.validity.valid ? control.validationMessage : '');
+      const invalid = controls.find((control) => control.willValidate && !control.validity.valid);
+      if (invalid) { invalid.focus(); return; }
+    } else if (!form.reportValidity()) return;
     const data = new FormData(form);
     const isAttending = data.get('attendance') === 'attending';
     const adults = Number(data.get('adults'));
@@ -190,6 +333,18 @@ const confirmationCurveId = `confirmation-curve-${event.slug}`;
       });
       const result = await response.json().catch(() => null);
       if (!response.ok || !result?.ok) {
+        if (alpineForm && result?.errors) {
+          const invalid = Object.entries(result.errors).flatMap(([name, message]) => {
+            const input = typeof message === 'string' ? fieldError(name, message) : null;
+            return input && !input.disabled ? [input] : [];
+          });
+          const first = [...form.querySelectorAll('input, textarea')].find((input) => invalid.some((field) => field === input));
+          if (first instanceof HTMLElement) {
+            if (formStatus) formStatus.textContent = 'Check the highlighted fields.';
+            first.focus();
+            return;
+          }
+        }
         const mobileInput = form.querySelector<HTMLInputElement>('[name="mobileNumber"]');
         if (mobileInput && result?.errors?.mobileNumber) {
           mobileInput.setCustomValidity(result.errors.mobileNumber);
@@ -198,6 +353,15 @@ const confirmationCurveId = `confirmation-curve-${event.slug}`;
         throw new Error(result?.errors?.mobileNumber || result?.message || 'We could not save your RSVP. Please try again.');
       }
 
+      if (alpineForm) {
+        const attending = result.attendance === 'attending';
+        const receipt: Receipt = { attending, name: String(payload.guestName ?? '').trim(), adults, children,
+          location: attending ? result.attendingLocation : undefined,
+          calendar: attending ? result.attendingCalendar : undefined };
+        try { sessionStorage.setItem(receiptKey, JSON.stringify(receipt)); } catch { /* Show the receipt without persistence. */ }
+        renderReceipt(receipt);
+        return;
+      }
       if (confirmationStatus) confirmationStatus.textContent = isAttending ? 'Attending' : 'Unable to attend';
       if (confirmationParty) confirmationParty.textContent = isAttending
         ? `${adults} adult${adults === 1 ? '' : 's'}, ${children} ${children === 1 ? 'child' : 'children'}`
@@ -243,10 +407,16 @@ const confirmationCurveId = `confirmation-curve-${event.slug}`;
 
   editButton?.addEventListener('click', () => {
     if (!form || !confirmation) return;
+    if (alpineForm) {
+      try { sessionStorage.removeItem(receiptKey); } catch { /* Storage may be disabled. */ }
+    }
     confirmation.hidden = true;
+    showPrivateLocation();
+    showAttendingActions(false);
     if (rsvpIntro) rsvpIntro.hidden = false;
     form.hidden = false;
     form.reset();
+    syncAttendance();
     delete form.dataset.submissionId;
     if (formStatus) {
       formStatus.textContent = '';
@@ -255,3 +425,165 @@ const confirmationCurveId = `confirmation-curve-${event.slug}`;
     form.querySelector<HTMLInputElement>('input')?.focus();
   });
 </script>
+<style>
+  .rsvp--alpine {
+    --color-ink: #102d43;
+    --color-ink-soft: #102d43;
+    --color-orange: #a7281c;
+    --font-body: Jost, system-ui, sans-serif;
+    --font-label: Jost, system-ui, sans-serif;
+    padding: clamp(2rem, 6vw, 4rem) 1.25rem;
+    color: var(--color-ink);
+    background: #f7eedc;
+    font-family: var(--font-body);
+  }
+  .rsvp--alpine h2, .rsvp--alpine h3 {
+    color: #1e3553;
+    font: 400 clamp(1.75rem, 5vw, 2.6rem)/1.15 'Young Serif', Georgia, serif;
+    text-transform: none;
+    transform: none;
+  }
+  .rsvp--alpine {
+    --registration-blue: #0b5fa8;
+    --registration-rule: #102d438c;
+    --registration-width: 41rem;
+    padding-inline: clamp(1rem, 4vw, 1.25rem);
+    background: var(--apres-page-background, #DCE9F4);
+  }
+  .rsvp--alpine .rsvp__intro {
+    max-width: var(--registration-width);
+    margin: 0 auto;
+    padding: 1.15rem 0;
+    color: var(--color-ink);
+    text-align: center;
+  }
+  .rsvp--alpine .rsvp__intro h2 { margin: 0; color: #1e3553; }
+  .rsvp--alpine .rsvp__intro p { margin: .65rem auto 0; }
+  .rsvp--alpine::before { display: none; }
+  .rsvp--alpine .rsvp__form {
+    max-width: var(--registration-width);
+    gap: 1.2rem .75rem;
+    padding: 1rem 0 0;
+  }
+  .rsvp--alpine .rsvp__intro:has(+ .rsvp__closed:not([hidden])) { margin-bottom: .75rem; }
+  .rsvp--alpine .field > label, .rsvp--alpine legend, .rsvp--alpine dt { color: #1e3553; }
+  .rsvp--alpine .field > label, .rsvp--alpine legend { font-weight: 600; letter-spacing: .08em; }
+  .rsvp--alpine .choice-group label { position: relative; display: flex; align-items: center; min-height: 44px; padding: .45rem .6rem; border: 1px solid var(--registration-rule); background: #e8f1f7; }
+  .rsvp--alpine .choice-group label:has(:checked) { background: #fff8ea; border-color: #1e3553; }
+  .rsvp--alpine .choice-group label:has(:checked) span { font-weight: 700; }
+  .rsvp--alpine .choice-group label:has(input:focus-visible) { outline: 2px solid #1e3553; outline-offset: 2px; }
+  .rsvp--alpine .choice-group { min-width: 0; grid-template-columns: minmax(0, 1fr); gap: .45rem .75rem; }
+  @media (min-width: 640px) {
+    .rsvp--alpine .choice-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .rsvp--alpine .choice-group input[type='radio'] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .rsvp--alpine input:not([type='radio']), .rsvp--alpine textarea {
+    min-height: 44px;
+    font: 400 1rem Jost, system-ui, sans-serif;
+    border: 1px solid var(--registration-rule);
+    border-radius: 2px;
+    background: #fff9ec;
+  }
+  .rsvp--alpine .count-field { min-width: 0; }
+  .rsvp--alpine .count-field > label { margin-bottom: .45rem; }
+  .rsvp--alpine .count-control {
+    width: 100%;
+    min-width: 144px;
+    grid-template-columns: minmax(44px, 1fr) minmax(54px, 1fr) minmax(44px, 1fr);
+    border: 1px solid var(--registration-rule);
+    border-radius: 2px;
+    background: #fff9ec;
+    color: #102d43;
+  }
+  .rsvp--alpine .count-control button { min-width: 44px; min-height: 44px; }
+  .rsvp--alpine .count-control button:hover { color: #a7281c; }
+  .rsvp--alpine .count-field .count-control input {
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-inline: 1px solid var(--registration-rule);
+    border-radius: 0;
+    color: inherit;
+    text-align: center;
+  }
+  .rsvp--alpine .count-control :is(input, button):focus-visible { outline-offset: -3px; }
+  @media (min-width: 365px) {
+    .rsvp--alpine .rsvp__form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rsvp--alpine .field--full { grid-column: 1 / -1; }
+  }
+  .rsvp--alpine :is(input, textarea, button:not(.apres-cta), a):focus-visible { outline: 2px solid #0b5fa8; outline-offset: 3px; }
+  .rsvp--alpine [aria-invalid='true'] { border-color: #a7281c; }
+  .rsvp--alpine :global(.rsvp-field-error) { margin: .35rem 0 0; color: #8b251b; font-size: .95rem; }
+  .rsvp--alpine .apres-cta { justify-self: center; width: min(100%, 310px); }
+  .rsvp--alpine .apres-cta:disabled { opacity: .75; cursor: wait; }
+  .rsvp--alpine .rsvp__confirmation { max-width: 39rem; margin-inline: auto; padding: clamp(1.25rem, 5vw, 2.5rem); border: 1px solid #1e3553; background: #fff9ec; }
+  .rsvp--alpine .confirmation__copy { padding: 0; background: transparent; }
+  .rsvp--alpine [data-confirmation-title] {
+    scroll-margin-top: 1rem;
+    border-block: 1px solid #1e355366;
+    padding-block: .6rem;
+  }
+  .rsvp--alpine [data-confirmation-title]:focus {
+    outline: none;
+    border-block-color: #1e3553;
+  }
+  .rsvp--alpine .confirmation__receipt { margin: 0 0 1.2rem; }
+  .rsvp--alpine .confirmation__details { max-width: none; margin-inline: 0; }
+  .rsvp--alpine .confirmation__details > div { border-color: #1e355377; }
+  @media (min-width: 800px) {
+    .rsvp--alpine .confirmation__details dd { font-size: 1.0625rem; line-height: 1.55; }
+  }
+  .rsvp--alpine [data-private-location] dd { line-height: 1.55; overflow-wrap: anywhere; }
+  @media (max-width: 600px) {
+    .rsvp--alpine .confirmation__details > [data-private-location] { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+  }
+  .rsvp--alpine .confirmation__actions { flex-wrap: wrap; align-items: center; }
+  .rsvp--alpine .confirmation__actions .apres-cta { min-width: 0; margin: 0; text-decoration: none; color: #fff2d3; }
+  .rsvp--alpine [data-edit-response] { min-height: 44px; font-size: .85rem; }
+  .rsvp--alpine .confirmation__calendar { margin-block: 1rem; }
+  .rsvp--alpine .confirmation__calendar p { margin: 0 0 .2rem; }
+  .rsvp--alpine .confirmation__wishlist { margin-top: 1rem; border-top: 1px solid #1e355377; }
+  .rsvp--alpine [data-calendar-links] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; margin-top: .6rem; }
+  @media (max-width: 600px) {
+    .rsvp--alpine [data-calendar-links] { grid-template-columns: minmax(0, 1fr); }
+  }
+  .rsvp--alpine :is([data-calendar-links] a, [data-calendar-download]) {
+    width: 100%;
+    height: 100%;
+    justify-content: center;
+    text-align: center;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  .rsvp--alpine :is([data-calendar-links] a, [data-calendar-download], .confirmation__wishlist a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: .55rem .85rem;
+    border: 1px solid #1e3553;
+    border-radius: 3px;
+    background: transparent;
+    color: #1e3553;
+    font: 600 .95rem/1.3 Jost, system-ui, sans-serif;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .rsvp--alpine :is([data-calendar-links] a, [data-calendar-download], .confirmation__wishlist a):hover { text-decoration: underline; }
+  .rsvp--alpine .confirmation__wishlist { padding-top: .75rem; }
+  .rsvp--alpine .confirmation__aside { margin: 1.2rem 0 .5rem; }
+  .rsvp--alpine .confirmation__management {
+    margin-top: 1rem;
+    padding-top: .8rem;
+    border-top: 1px solid #1e355344;
+    font-size: .875rem;
+  }
+  .rsvp--alpine .confirmation__management .confirmation__aside { margin: 0; }
+</style>

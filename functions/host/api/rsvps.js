@@ -100,7 +100,7 @@ export async function onRequest(context) {
     if (format === 'csv') return csvResponse(rowsResult.results, eventSlug);
 
     const rsvps = rowsResult.results.map((row) => {
-      const textMessage = row.mobile_number ? createHostMessage(row) : null;
+      const textMessage = row.mobile_number ? createHostMessage(row, context.env) : null;
       const event = getEventBySlug(row.event_slug);
       const uploadToken = event?.photos.uploadsEnabled ? context.env[event.photos.uploadTokenEnv] : null;
       const uploadUrl = typeof uploadToken === 'string' && uploadToken.length >= 32

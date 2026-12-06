@@ -1,4 +1,6 @@
 import { getEventBySlug } from '../../src/data/events.ts';
+import { attendingCalendar } from '../lib/attending-calendar.js';
+import { readPrivateVenue } from '../lib/private-venue.js';
 import { normalizeUsMobileNumber } from '../lib/phone.js';
 import { getLifecycle, publicLifecycle } from '../lib/lifecycle.js';
 
@@ -183,6 +185,9 @@ export async function onRequest(context) {
   if (!lifecycle || !publicLifecycle(lifecycle).rsvpOpen) {
     return json({ ok: false, message: 'RSVPs are currently closed for this event.' }, 409);
   }
+  const requiresVenue = value.attendance === 'attending' && lifecycle.event.hostOnly?.privateVenueSecret;
+  const privateLocation = requiresVenue ? readPrivateVenue(lifecycle.event, env) : undefined;
+  if (requiresVenue && !privateLocation) return json({ ok: false, message: 'RSVPs are temporarily unavailable. Please try again later.' }, 503);
   try {
     const result = await env.DB.prepare(`
       INSERT INTO rsvps (
@@ -203,11 +208,16 @@ export async function onRequest(context) {
     ).run();
 
     if (!result.success) throw new Error('D1 reported an unsuccessful write.');
+    const savedAttending = result.meta?.changes === 1 && value.attendance === 'attending';
     return json({
       ok: true,
       id: value.submissionId,
       duplicate: result.meta?.changes === 0,
       attendance: value.attendance,
+      ...(savedAttending && privateLocation ? {
+        attendingLocation: privateLocation,
+        attendingCalendar: attendingCalendar(lifecycle.event, privateLocation.venue, privateLocation.address),
+      } : {}),
     }, result.meta?.changes === 0 ? 200 : 201);
   } catch (error) {
     console.error(JSON.stringify({

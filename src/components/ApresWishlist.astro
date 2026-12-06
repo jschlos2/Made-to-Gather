@@ -1,0 +1,41 @@
+---
+import type { EventLink } from '../data/event-schema';
+const { link } = Astro.props as { link: EventLink };
+---
+<section class="apres-wishlist">
+  <h2>{link.label}</h2>
+  <p>Having you there is gift enough! But for anyone who's asked, here's Frankie's wishlist.</p>
+  <a href={link.href} target="_blank" rel="noopener noreferrer">
+    View {link.label} <span aria-hidden="true">↗</span><span class="visually-hidden"> (opens in a new tab)</span>
+  </a>
+</section>
+<style>
+  .apres-wishlist { width: 100%; margin-block: .9rem .25rem; }
+  .apres-wishlist h2 {
+    margin: 0 0 .4rem;
+    color: #1e3553;
+    font: 400 1.55rem/1.15 'Young Serif', Georgia, serif;
+    text-transform: none;
+    -webkit-text-stroke: 2.5px rgb(255 249 236 / .27);
+    paint-order: stroke fill;
+    text-shadow: 0 0 .8px rgb(255 249 236 / .18);
+  }
+  .apres-wishlist p { margin: 0 0 .75rem; font: 400 1rem/1.5 Jost, system-ui, sans-serif; }
+  .apres-wishlist a {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    padding: .55rem 1rem;
+    border: 1px solid #1e3553;
+    border-radius: 3px;
+    color: #1e3553;
+    background: #fff9ec;
+    font: 600 1rem/1.3 Jost, system-ui, sans-serif;
+    text-decoration: none;
+  }
+  .apres-wishlist a:hover { text-decoration: underline; }
+  .apres-wishlist a:focus-visible { outline: 2px solid #1e3553; outline-offset: 3px; }
+  @media (max-width: 600px) { .apres-wishlist a { width: min(100%, 310px); } }
+</style>

@@ -1,0 +1,232 @@
+<canvas data-apres-trail aria-hidden="true" hidden></canvas>
+
+<script>
+  /* Snow-flutter cursor trail: no line, just glitter.
+     - Haze:    a very faint soft glow so the sparkles don't look pasted on.
+     - Glitter: fine twinkling sparkles + a few soft flakes that flutter side to side and drift down.
+     Canvas only; pauses itself when idle, on touch, under reduced motion, and during RSVP. */
+  const canvas = document.querySelector<HTMLCanvasElement>('[data-apres-trail]');
+  const ctx = canvas?.getContext('2d');
+  if (canvas && ctx) {
+    const surface = canvas;
+    const paint = ctx;
+    const mouse = matchMedia('(any-hover: hover) and (any-pointer: fine)');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+    // Tuning
+    const LIFE = 1150;          // ms a trail point lives
+    const STEP = 6;             // px between trail samples (keeps curves smooth on fast moves)
+    const MAX_POINTS = 140;
+    const MAX_DUST = 420;
+    const WIND = { x: 0.018, y: -0.006 };   // px/ms: trail drifts right and a touch upward as it ages
+
+    type P = { x: number; y: number; t: number; vx: number; vy: number; seed: number };
+    type D = { x: number; y: number; vx: number; vy: number; t: number; life: number; r: number; seed: number; soft: boolean };
+    const points: P[] = [];
+    const dust: D[] = [];
+    let frame = 0, lastNow = 0;
+    let x = 0, y = 0, targetX = 0, targetY = 0, ready = false, lastSpawn = 0;
+
+    // Soft puff sprite for haze + bokeh (radial gradient; far cheaper than shadowBlur).
+    const puff = document.createElement('canvas');
+    puff.width = puff.height = 64;
+    const pctx = puff.getContext('2d')!;
+    const g = pctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(.35, 'rgba(255,255,255,.55)');
+    g.addColorStop(.7, 'rgba(240,246,252,.15)');
+    g.addColorStop(1, 'rgba(240,246,252,0)');
+    pctx.fillStyle = g;
+    pctx.fillRect(0, 0, 64, 64);
+
+    const canRun = () => mouse.matches && !reduced.matches && !document.hidden &&
+      !document.activeElement?.closest('[data-rsvp-form]') &&
+      !document.querySelector('.apres-snow-overlay, [data-snowball-rsvp][aria-busy="true"]');
+
+    function clear() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      ready = false;
+      points.length = 0;
+      dust.length = 0;
+      paint.clearRect(0, 0, surface.width, surface.height);
+      surface.hidden = true;
+    }
+
+    function resize() {
+      clear();
+      if (!canRun()) return;
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      surface.width = Math.round(innerWidth * dpr);
+      surface.height = Math.round(innerHeight * dpr);
+      paint.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function spawnDust(px: number, py: number, dirX: number, dirY: number, speed: number, now: number) {
+      const n = Math.min(5, 1 + Math.floor(speed * 2.5));
+      for (let k = 0; k < n && dust.length < MAX_DUST; k++) {
+        const spread = (Math.random() - .5) * 2;
+        const soft = Math.random() < .16;
+        dust.push({
+          x: px + (Math.random() - .5) * 26,
+          y: py + (Math.random() - .5) * 26,
+          // a little backwash behind the cursor + sideways scatter + the wind
+          vx: -dirX * Math.random() * .05 + -dirY * spread * .06 + WIND.x,
+          vy: -dirY * Math.random() * .05 + dirX * spread * .06 + WIND.y,
+          t: now,
+          life: 1100 + Math.random() * 1100,
+          r: soft ? 2.5 + Math.random() * 3.5 : .4 + Math.random() * 1.3,
+          seed: Math.random(),
+          soft,
+        });
+      }
+    }
+
+    // Where a trail point is drawn: it keeps gliding a little, decelerating, and drifts on the wind.
+    function render(p: P, now: number) {
+      const age = (now - p.t) / LIFE;
+      const glide = 1 - (1 - Math.min(age, 1)) ** 2;     // ease-out
+      const ms = age * LIFE;
+      return {
+        age,
+        x: p.x + p.vx * 140 * glide + WIND.x * ms,
+        y: p.y + p.vy * 140 * glide + WIND.y * ms,
+      };
+    }
+
+    // Tapered ribbon: point at the head (newest), swelling, then closing at the tail.
+    function ribbon(pts: { x: number; y: number; age: number }[], lane: number, maxW: number, now: number) {
+      const n = pts.length;
+      if (n < 3) return;
+      const left: number[] = [], right: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+        let nx = -(b.y - a.y), ny = b.x - a.x;
+        const len = Math.hypot(nx, ny) || 1;
+        nx /= len; ny /= len;
+        const u = i / (n - 1);                               // 0 = tail (oldest), 1 = head (cursor)
+        const p = pts[i];
+        // lanes fan apart with age, with a slow wave along their length
+        const wave = Math.sin(u * 5.2 + lane * 2.1 + now * .002) * (2 + p.age * 9);
+        const off = lane * (3 + p.age * 16) + wave;
+        const cx = p.x + nx * off, cy = p.y + ny * off;
+        const w = maxW * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.08)), .7) * (1 - p.age * .4);
+        left.push(cx + nx * w, cy + ny * w);
+        right.push(cx - nx * w, cy - ny * w);
+      }
+      paint.beginPath();
+      paint.moveTo(left[0], left[1]);
+      for (let i = 2; i < left.length; i += 2) paint.lineTo(left[i], left[i + 1]);
+      for (let i = right.length - 2; i >= 0; i -= 2) paint.lineTo(right[i], right[i + 1]);
+      paint.closePath();
+      paint.fill();
+    }
+
+    function draw(now: number) {
+      frame = 0;
+      if (!canRun()) { clear(); return; }
+      const dt = Math.min(now - (lastNow || now), 40);
+      lastNow = now;
+
+      // Follow the cursor smoothly and lay down evenly spaced samples.
+      const dx = targetX - x, dy = targetY - y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 1) {
+        const nx = x + dx * .42, ny = y + dy * .42;
+        const segLen = Math.hypot(nx - x, ny - y);
+        const dirX = (nx - x) / (segLen || 1), dirY = (ny - y) / (segLen || 1);
+        const speed = segLen / Math.max(dt, 1);              // px/ms
+        const steps = Math.max(1, Math.floor(segLen / STEP));
+        for (let s = 1; s <= steps; s++) {
+          const k = s / steps;
+          points.push({ x: x + (nx - x) * k, y: y + (ny - y) * k, t: now - (1 - k) * dt,
+            vx: dirX * Math.min(speed, 2) * .12, vy: dirY * Math.min(speed, 2) * .12, seed: Math.random() });
+        }
+        if (points.length > MAX_POINTS) points.splice(0, points.length - MAX_POINTS);
+        if (now - lastSpawn > 16) {
+          // scatter along the whole new segment, not just at the cursor
+          for (let s = 0; s < 2; s++) { const k = Math.random(); spawnDust(x + (nx - x) * k, y + (ny - y) * k, dirX, dirY, speed / 3, now); }
+          lastSpawn = now;
+        }
+        x = nx; y = ny;
+      }
+      while (points.length && now - points[0].t > LIFE) points.shift();
+      for (let i = dust.length - 1; i >= 0; i--) if (now - dust[i].t > dust[i].life) dust.splice(i, 1);
+      if (!points.length && !dust.length) { clear(); return; }
+
+      paint.clearRect(0, 0, innerWidth, innerHeight);
+
+      // Split into continuous runs (a jump > 80px starts a new wisp).
+      const runs: { x: number; y: number; age: number }[][] = [];
+      let run: { x: number; y: number; age: number }[] = [];
+      let prev: { x: number; y: number } | null = null;
+      for (const p of points) {
+        const r = render(p, now);
+        if (prev && Math.hypot(r.x - prev.x, r.y - prev.y) > 80) { runs.push(run); run = []; }
+        run.push(r); prev = r;
+      }
+      runs.push(run);
+
+      // 1. HAZE: swelling, dissolving puffs.
+      for (let i = 0; i < points.length; i += 2) {
+        const r = render(points[i], now);
+        const s = 22 + r.age * 80 + points[i].seed * 16;
+        paint.globalAlpha = (1 - r.age) ** 1.4 * Math.min(1, r.age * 6 + .25) * .06;
+        paint.drawImage(puff, r.x - s / 2, r.y - s / 2 - r.age * 6, s, s);
+      }
+
+      // 3. GLITTER: fine twinkling sparkles + a few soft bokeh flakes.
+      paint.fillStyle = '#ffffff';
+      for (const d of dust) {
+        const age = (now - d.t) / d.life;
+        const ms = now - d.t;
+        const drag = 1 - Math.min(ms / 1400, .6);
+        const px = d.x + d.vx * ms * drag;
+        // flutter: each flake sways side to side (growing as it slows) and drifts gently down
+        const sway = Math.sin(ms * (.004 + d.seed * .004) + d.seed * 20) * (3 + 9 * Math.min(ms / 900, 1));
+        const px2 = px + sway;
+        const py = d.y + d.vy * ms * drag + .000018 * ms * ms;
+        const fade = (1 - age) ** 1.3 * Math.min(1, age * 10 + .3);
+        if (d.soft) {
+          paint.globalAlpha = fade * .28;
+          const s = d.r * 4.5;
+          paint.drawImage(puff, px2 - s / 2, py - s / 2, s, s);
+        } else {
+          const twinkle = .55 + .45 * Math.sin(ms * .02 + d.seed * 12);
+          paint.globalAlpha = fade * twinkle * .7;
+          paint.beginPath();
+          paint.arc(px2, py, d.r, 0, Math.PI * 2);
+          paint.fill();
+        }
+      }
+      paint.globalAlpha = 1;
+      frame = requestAnimationFrame(draw);
+    }
+
+    window.addEventListener('pointermove', (event) => {
+      if (event.pointerType !== 'mouse' || event.buttons || !canRun()) { if (frame) clear(); return; }
+      targetX = event.clientX;
+      targetY = event.clientY;
+      if (!ready) { x = targetX; y = targetY; ready = true; return; }
+      if (!frame && Math.hypot(targetX - x, targetY - y) > 2) {
+        surface.hidden = false;
+        lastNow = 0;
+        frame = requestAnimationFrame(draw);
+      }
+    }, { passive: true });
+    window.addEventListener('resize', resize);
+    document.addEventListener('visibilitychange', resize);
+    mouse.addEventListener('change', resize);
+    reduced.addEventListener('change', resize);
+    document.addEventListener('focusin', () => { if (!canRun()) clear(); });
+    document.addEventListener('pointerdown', clear, { passive: true });
+    resize();
+  }
+</script>
+
+<style>
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce), (any-pointer: coarse) and (any-hover: none) {
+    canvas { display: none; }
+  }
+</style>

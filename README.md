@@ -260,6 +260,8 @@ CSV files contain personal guest information. Store and share exports carefully,
 
 ## Host-assisted text messaging
 
+Frankie’s venue is configured in Cloudflare Pages **Settings → Variables and Secrets → Production** as the encrypted secret `FRANKIE_PRIVATE_VENUE`. Its value is a JSON object with string keys `venue` and `address`. Use fake values in an ignored `.dev.vars` file for local tests. Never put the real venue in the Git repository. Only a successful new attending RSVP and authenticated host messaging can receive the venue from the runtime binding. The RSVP handler rejects attending submissions before writing if the required secret is unavailable.
+
 Messages are sent manually because this personal site deliberately has no Twilio, email-to-SMS gateway, automated sending service, or bulk-message system. A guest’s required mobile number is normalized on the server and stored in the private D1 `rsvps.mobile_number` column as US E.164, such as `+15035551234`. The number is never written into public event configuration or public invitation HTML.
 
 On the authenticated `/host/` dashboard, each response initially shows only `(***) ***-1234`. **Reveal** displays the full number for that row. **Text guest** opens the host device’s messaging application through an encoded `sms:` link with message copy generated from the RSVP’s event configuration. The link only opens a draft; the host must review and press Send. There is no bulk action.

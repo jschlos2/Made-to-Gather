@@ -40,10 +40,11 @@ export interface InvitationEvent {
   time: string;
   calendar: { start?:string; end?:string; timeZone:string };
   location: { name:string; address:string; mapUrl?:string };
-  hostOnly?: { privateStreetAddress?:string };
+  hostOnly?: { privateStreetAddress?:string; privateVenueSecret?:string };
   description: string[];
   details: EventDetail[];
   links?: EventLink[];
+  wishlist?: EventLink;
   rsvpDeadline: string;
   hosts: string;
   hostMessages?: EventHostMessages;
@@ -86,6 +87,7 @@ export function validateEvent(event: InvitationEvent): string[] {
   if (!event.description.length || event.description.some((item) => !item.trim())) errors.push('description must contain at least one non-empty paragraph.');
   if (!event.details.length || event.details.some((item) => !item.label.trim() || !item.text.trim())) errors.push('details must contain labeled, non-empty sections.');
   if (event.links?.some((link) => !link.label.trim() || !/^https:\/\//.test(link.href))) errors.push('links must include a label and an HTTPS URL.');
+  if (event.wishlist && (!event.wishlist.label.trim() || !/^https:\/\//.test(event.wishlist.href))) errors.push('wishlist must include a label and an HTTPS URL.');
   if (event.hostMessages?.postEventPhotoRequest) {
     const template = event.hostMessages.postEventPhotoRequest;
     if (!template.includes('{firstName}') || !template.includes('{uploadUrl}')) errors.push('hostMessages.postEventPhotoRequest must include {firstName} and {uploadUrl}.');
@@ -97,6 +99,7 @@ export function validateEvent(event: InvitationEvent): string[] {
   if (event.lifecycle.photoUploadsOpen && !event.photos.uploadsEnabled) errors.push('Photo uploads cannot be open when uploadsEnabled is false.');
   if (event.photos.uploadsEnabled && !/^[A-Z][A-Z0-9_]+$/.test(event.photos.uploadTokenEnv)) errors.push('photos.uploadTokenEnv must be an environment-variable name, never a secret value.');
   if (event.privateShareTokenEnv && !/^[A-Z][A-Z0-9_]+$/.test(event.privateShareTokenEnv)) errors.push('privateShareTokenEnv must be an environment-variable name, never a token value.');
+  if (event.hostOnly?.privateVenueSecret && !/^[A-Z][A-Z0-9_]+$/.test(event.hostOnly.privateVenueSecret)) errors.push('hostOnly.privateVenueSecret must be a binding name.');
   for (const [name, count] of [['adultCount', event.rsvp.adultCount], ['childCount', event.rsvp.childCount]] as const) {
     if (!Number.isInteger(count.minimum) || !Number.isInteger(count.maximum) || count.minimum < 0 || count.maximum > 20 || count.minimum > count.maximum || count.defaultValue < count.minimum || count.defaultValue > count.maximum) errors.push(`rsvp.${name} has invalid count limits or defaultValue.`);
   }

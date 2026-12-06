@@ -14,8 +14,6 @@ assert.equal(draftEvent.lifecycle.rsvpOpen, false);
 assert.equal(draftEvent.lifecycle.photoUploadsOpen, false);
 assert.equal(draftEvent.photos.uploadsEnabled, false);
 assert.equal(draftEvent.photos.galleryEnabled, false);
-assert.match(draftEvent.date.monthDay, /TBD/);
-assert.match(draftEvent.time, /TBD/);
 assert.ok(theo.theme.buttonStyle && theo.theme.backgroundTreatment, 'Theo’s event must provide reusable theme treatments.');
 assert.equal(theo.photos.uploadsEnabled, true, 'Birthtoberfest must allow the host to open guest photo uploads.');
 assert.equal(theo.photos.galleryEnabled, true, 'Birthtoberfest must support its moderated guest gallery.');

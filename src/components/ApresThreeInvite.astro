@@ -1,0 +1,78 @@
+---
+import type { InvitationEvent } from '../data/events';
+import ApresWishlist from './ApresWishlist.astro';
+import ApresSnowTrail from './ApresSnowTrail.astro';
+import ApresTouchWisp from './ApresTouchWisp.astro';
+const { event } = Astro.props as { event: InvitationEvent };
+---
+<link rel="stylesheet" href="/styles/apres-three.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;600;700&family=Young+Serif&display=swap" />
+<script is:inline src="/assets/apres-snowball.js" defer></script>
+<section class="apres-page" aria-labelledby="apres-title">
+  <div class="apres-wrap">
+    <header class="apres-topline"><strong>Made to Gather</strong><span>Private invitation</span></header>
+    <div class="apres-layout">
+      <figure class="apres-art">
+        <img {...event.artwork} decoding="async" fetchpriority="high" />
+      </figure>
+      <div class="apres-copy">
+        <h1 class="apres-sr-only" id="apres-title">{event.title} · Après Three</h1>
+        <div class="apres-whenwhere">
+          <p><strong>When</strong><span>{event.date.weekday}, {event.date.monthDay}, {event.date.year}{event.calendar.start && event.calendar.end && ` · ${event.time}`}</span></p>
+          <p><strong>Where</strong><span>{[event.location.name, event.location.address].filter(Boolean).join(' · ')}</span></p>
+          <p>Exact location provided after RSVP.</p>
+        </div>
+        {event.details.map(({ label, text }) => (
+          <section class="apres-detail">
+            <h2 class="apres-detail-heading">{label}</h2>
+            <p>{text}</p>
+          </section>
+        ))}
+        {event.wishlist && <ApresWishlist link={event.wishlist} />}
+        <a class="apres-cta" href="#rsvp" data-snowball-rsvp>RSVP</a>
+      </div>
+    </div>
+  </div>
+</section>
+<ApresSnowTrail />
+<ApresTouchWisp />
+<style>
+  :global(.invitation-shell--apres:has([data-confirmation]:not([hidden])) .apres-copy [data-snowball-rsvp]) { display: none; }
+  .apres-page { font-family: Jost, system-ui, sans-serif; }
+  .apres-copy { gap: 0; }
+  .apres-whenwhere { border-color: #102d4355; }
+  .apres-whenwhere p { align-items: baseline; gap: .35rem 1rem; }
+  .apres-whenwhere strong, .apres-topline { color: #1e3553; }
+  .apres-whenwhere strong { font-weight: 600; letter-spacing: .13em; }
+  .apres-detail { width: 100%; padding-block: 1.05rem; border-bottom: 1px solid #102d4355; }
+  .apres-detail-heading { margin: 0 0 .35rem; color: #1e3553; font: 400 1.55rem/1.15 'Young Serif', Georgia, serif; text-transform: none; }
+  .apres-detail-heading, :global(.rsvp--alpine #rsvp-title) {
+    -webkit-text-stroke: 2.5px rgb(255 249 236 / .27);
+    paint-order: stroke fill;
+    text-shadow: 0 0 .8px rgb(255 249 236 / .18);
+  }
+  .apres-detail p { margin: 0; font: 400 1.05rem/1.55 Jost, system-ui, sans-serif; }
+  :global(.invitation-shell--apres .apres-cta) {
+    position: relative;
+    justify-content: center;
+    min-height: 52px;
+    margin-top: 1.5rem;
+    border-color: #cc3421;
+    border-radius: 5px;
+    background: #cc3421;
+    color: #fff2d3;
+    box-shadow: 3px 4px 0 #102d43;
+    font-family: Jost, system-ui, sans-serif;
+    font-weight: 700;
+  }
+  :global(.invitation-shell--apres .apres-cta::before) {
+    position: absolute;
+    inset: 4px;
+    border: 1px solid #fff2d3;
+    border-radius: 2px;
+    pointer-events: none;
+    content: '';
+  }
+</style>
