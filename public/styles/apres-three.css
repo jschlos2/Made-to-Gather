@@ -97,4 +97,6 @@
 @media (max-width:800px) {.apres-copy{gap:20px; padding-top:8px;}}
 
 
-#rsvp[tabindex="-1"]:focus:not(:focus-visible) {outline:none;}
+/* The RSVP section is only focused programmatically (after the snowball), never tabbed to: no ring. Safari ignores the :focus-visible version. */
+#rsvp[tabindex="-1"]:focus {outline:none;}
+#rsvp {scroll-margin-top:24px;}

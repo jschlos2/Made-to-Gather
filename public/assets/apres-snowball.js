@@ -78,11 +78,20 @@
   function arrive(dest, hash) {
     const reduce = prefersReducedMotion();
     try { history.pushState(null, '', hash); } catch {}
-    if (!dest.hasAttribute('tabindex')) dest.setAttribute('tabindex', '-1');
-    dest.focus({ preventScroll: true });
+    // Mouse/trackpad: put the cursor straight in the first field so guests can start typing.
+    // Touch: focus the section quietly instead, so the keyboard doesn't jump up unasked.
+    const firstField = dest.querySelector('form:not([hidden]) input:not([type="hidden"]):not([type="radio"]), form:not([hidden]) textarea');
+    if (firstField && matchMedia('(pointer: fine)').matches) {
+      firstField.focus({ preventScroll: true });
+    } else {
+      if (!dest.hasAttribute('tabindex')) dest.setAttribute('tabindex', '-1');
+      dest.focus({ preventScroll: true });
+    }
     // Let the splat clear the glass before the page moves under it.
     setTimeout(() => {
-      dest.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+      // Land with the heading near the top (not centered), so the empty end of the
+      // full-height invitation section isn't left showing above the form.
+      dest.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
       dest.animate?.([
         { backgroundColor: 'rgba(255,255,255,.9)' },
         { backgroundColor: 'rgba(255,255,255,0)' }
