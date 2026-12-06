@@ -1,7 +1,12 @@
 import { isLoopbackRequest } from '../../lib/access-auth.js';
+import { artworkBucket, artworkLimit, sanitizeArtwork, serveArtwork, validateAlt } from '../../lib/publishing-artwork.js';
 import { formInput, json, redirect, runPublishingRoute, wantsJson } from '../../lib/publishing-http.js';
-import { changeOwnedEvent, createEvent, getOwnedEvent, isUuid, publishingDb, PublishingError } from '../../lib/publishing-store.js';
-import { createScreen, hostScreen, invitationScreen, proofArtwork } from '../../lib/publishing-view.js';
+import { changeOwnedEvent, checkVersion, createEvent, getOwnedEvent, isUuid, listOwnedEvents, publishingDb, PublishingError } from '../../lib/publishing-store.js';
+import { dashboard, editorScreen } from '../../lib/publishing-view.js';
+
+const nextStep = { details: 'artwork', artwork: 'rsvp', rsvp: 'preview' };
+const notices = { saved: 'Draft saved.', published: 'Invitation published.', offline: 'Invitation taken offline.' };
+const sections = new Set(['details', 'artwork', 'rsvp', 'preview', 'publish']);
 
 function ownerIdentity({ data, request, env }) {
   const { iss, sub } = data.access ?? {};
@@ -14,42 +19,88 @@ function ownerIdentity({ data, request, env }) {
   throw new PublishingError(403, 'A signed-in host is required.');
 }
 
+async function saveArtwork(env, db, event, ownerId, input) {
+  checkVersion(event, input.version);
+  if (!input.image?.size) {
+    const alt = event.draft_artwork_id ? validateAlt(input.alt) : '';
+    return changeOwnedEvent(db, event.id, ownerId, 'artwork', { ...input, alt, artworkId: event.draft_artwork_id });
+  }
+  const alt = validateAlt(input.alt);
+  const image = await sanitizeArtwork(input.image);
+  const bucket = artworkBucket(env);
+  const artworkId = crypto.randomUUID();
+  await bucket.put(artworkId, image.stream(), { httpMetadata: { contentType: 'image/png' } });
+  try {
+    return await changeOwnedEvent(db, event.id, ownerId, 'artwork', { ...input, alt, artworkId });
+  } catch (error) {
+    // A stale write is known not to reference this object. Leave uncertain writes for a later sweep.
+    if (error instanceof PublishingError && error.status === 409) {
+      await bucket.delete(artworkId).catch(() => {});
+    }
+    throw error;
+  }
+}
+
 export function onRequest(context) {
   return runPublishingRoute(context, async () => {
     const { request, env } = context;
     const ownerId = ownerIdentity(context);
     const db = publishingDb(env);
-    const path = new URL(request.url).pathname;
-    const match = path.match(/^\/host\/publishing(?:\/([^/]+)(?:\/([^/]+))?)?\/?$/);
+    const url = new URL(request.url);
+    const match = url.pathname.match(/^\/host\/publishing(?:\/([^/]+)(?:\/([^/]+)(?:\/([^/]+))?)?)?\/?$/);
     if (!match) throw new PublishingError(404, 'Page not found.');
-    const [, id, action] = match;
-    if (!id && request.method === 'GET') return createScreen();
+    const [, id, step, artworkId] = match;
+    const api = wantsJson(request);
+    if (!id && request.method === 'GET') {
+      const events = await listOwnedEvents(db, ownerId);
+      return api ? json(events.map(({ owner_id, ...event }) => event)) : dashboard(events);
+    }
     if (!id && request.method === 'POST') {
       await formInput(request);
       const event = await createEvent(db, ownerId);
-      return wantsJson(request) ? json(event, 201) : redirect(`/host/publishing/${event.id}`);
+      return api ? json(event, 201) : redirect(`/host/publishing/${event.id}/details`);
     }
     if (!isUuid(id)) throw new PublishingError(404, 'Event not found.');
+    const event = await getOwnedEvent(db, id, ownerId);
+    const base = `/host/publishing/${id}`;
+    const options = { origin: url.origin, mode: url.searchParams.get('view') === 'mobile' ? 'mobile' : 'desktop' };
     if (request.method === 'GET') {
-      const event = await getOwnedEvent(db, id, ownerId);
-      if (!action) return wantsJson(request) ? json(event) : hostScreen(event);
-      if (action === 'artwork.svg') return proofArtwork();
-      if (action === 'preview') return invitationScreen({
-        title: event.draft_title,
-        details: event.draft_details,
-        artworkUrl: `/host/publishing/${id}/artwork.svg`,
-        preview: true,
-      });
-      throw new PublishingError(404, 'Page not found.');
+      if (artworkId) {
+        if (step !== 'artwork' || !isUuid(artworkId) || artworkId !== event.draft_artwork_id) {
+          throw new PublishingError(404, 'Artwork not found.');
+        }
+        return serveArtwork(env, artworkId);
+      }
+      if (!step) return api ? json(event) : redirect(`${base}/details`);
+      if (!sections.has(step)) throw new PublishingError(404, 'Page not found.');
+      const notice = notices[url.searchParams.get('notice')];
+      return editorScreen(event, step, { ...options, notice: typeof notice === 'string' ? notice : undefined });
     }
-    if (request.method !== 'POST') throw new PublishingError(405, 'Method not allowed.');
-    const input = await formInput(request);
-    const event = await changeOwnedEvent(db, id, ownerId, action, {
-      version: Number(input.version),
-      title: input.title,
-      details: input.details,
-      rsvpOpen: input.rsvpOpen === 'on',
-    });
-    return wantsJson(request) ? json(event) : redirect(`/host/publishing/${id}`);
+    if (request.method !== 'POST' || artworkId) throw new PublishingError(405, 'Method not allowed.');
+    const input = await formInput(request, step === 'artwork' ? artworkLimit + 16384 : 0);
+    input.version = Number(input.version);
+    try {
+      if (step === 'publish') {
+        checkVersion(event, input.version);
+        if (event.draft_artwork_id && !await artworkBucket(env).head(event.draft_artwork_id)) {
+          throw new PublishingError(422, 'The saved artwork is unavailable. Replace it before publishing.');
+        }
+      }
+      const saved = step === 'artwork'
+        ? await saveArtwork(env, db, event, ownerId, input)
+        : await changeOwnedEvent(db, id, ownerId, step, input);
+      if (api) return json(saved);
+      if (step === 'publish' || step === 'unpublish') {
+        return redirect(`${base}/publish?notice=${step === 'publish' ? 'published' : 'offline'}`);
+      }
+      const destination = input.save === 'next' ? nextStep[step] : step;
+      return redirect(`${base}/${destination}?notice=saved`);
+    } catch (error) {
+      if (api || !(error instanceof PublishingError) || ![409, 422].includes(error.status)) throw error;
+      const recoveryEvent = error.status === 409 ? { ...event, version: input.version } : event;
+      return editorScreen(recoveryEvent, step === 'unpublish' ? 'publish' : step, {
+        ...options, error, values: input, action: step,
+      });
+    }
   });
 }

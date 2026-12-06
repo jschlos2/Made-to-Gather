@@ -24,6 +24,7 @@
     }
   ],
   "r2_buckets": [
-    { "binding": "PHOTOS", "bucket_name": "publishing-legacy-photos-fixture" }
+    { "binding": "PHOTOS", "bucket_name": "publishing-legacy-photos-fixture" },
+    { "binding": "PUBLISHING_ARTWORK", "bucket_name": "publishing-artwork-fixture" }
   ]
 }
