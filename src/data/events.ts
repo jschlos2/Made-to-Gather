@@ -223,7 +223,7 @@ export const events: InvitationEvent[] = [
     slug: 'frankie-third-birthday',
     privateShareTokenEnv: 'EVENT_SHARE_TOKEN_FRANKIE_THIRD_BIRTHDAY',
     hostFacingName: 'Frankie’s third birthday — January 2027',
-    publishReviewComplete: false,
+    publishReviewComplete: true,
     indexing: 'noindex',
     eyebrow: 'Frankie’s Third Birthday',
     title: 'Frankie’s Third Birthday',
@@ -283,8 +283,8 @@ export const events: InvitationEvent[] = [
     },
 
     lifecycle: {
-      status: 'draft',
-      rsvpOpen: false,
+      status: 'rsvp_open',
+      rsvpOpen: true,
       photoUploadsOpen: false,
       archiveSummary: 'Frankie’s third birthday — host to add a keepsake summary after the event.',
     },

@@ -6,14 +6,8 @@ import { onRequest as hostEvents } from '../functions/host/api/events.js';
 
 const event = events.find((item) => item.slug === 'graduation');
 const theo = events.find((item) => item.slug === 'theo-first-birthday');
-const draftEvent = events.find((item) => item.lifecycle.status === 'draft');
 assert.ok(event, 'Graduation event is required for lifecycle verification.');
 assert.ok(theo, 'Theo’s first birthday event is required.');
-assert.ok(draftEvent, 'At least one draft event is required for lifecycle verification.');
-assert.equal(draftEvent.lifecycle.rsvpOpen, false);
-assert.equal(draftEvent.lifecycle.photoUploadsOpen, false);
-assert.equal(draftEvent.photos.uploadsEnabled, false);
-assert.equal(draftEvent.photos.galleryEnabled, false);
 assert.ok(theo.theme.buttonStyle && theo.theme.backgroundTreatment, 'Theo’s event must provide reusable theme treatments.');
 assert.equal(theo.photos.uploadsEnabled, true, 'Birthtoberfest must allow the host to open guest photo uploads.');
 assert.equal(theo.photos.galleryEnabled, true, 'Birthtoberfest must support its moderated guest gallery.');
@@ -31,7 +25,8 @@ for (const [status, behavior] of Object.entries(expected)) {
   assert.deepEqual({ rsvpOpen: state.rsvpOpen, photoUploadsOpen: state.photoUploadsOpen, galleryEnabled: state.galleryEnabled }, behavior, status);
 }
 
-const draftResponse = await eventGuard({ env: {}, request: new Request(`https://example.com/events/${draftEvent.slug}/`), next: async () => new Response('should not render') });
+const draftEnv = { DB: { prepare: () => ({ bind() { return this; }, async first() { return { status: 'draft', rsvp_open: 0, photo_uploads_open: 0 }; } }) } };
+const draftResponse = await eventGuard({ env: draftEnv, request: new Request(`https://example.com/events/${event.slug}/`), next: async () => new Response('should not render') });
 assert.equal(draftResponse.status, 404);
 const openResponse = await eventGuard({ env: {}, request: new Request('https://example.com/events/graduation/'), next: async () => new Response('invitation') });
 assert.equal(openResponse.status, 200);
