@@ -100,3 +100,7 @@
 /* The RSVP section is only focused programmatically (after the snowball), never tabbed to: no ring. Safari ignores the :focus-visible version. */
 #rsvp[tabindex="-1"]:focus {outline:none;}
 #rsvp {scroll-margin-top:24px;}
+
+/* Après Three is full-bleed. The shared desktop layout frames every invitation as a card
+   (48px body padding on a tan "surround"); turn that off for this invitation only. */
+body:has(.invitation-shell--apres), body.theme-frankie-birthday {padding:0; background-color:var(--apres-page-background, #DCE9F4);}
