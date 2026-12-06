@@ -1,0 +1,29 @@
+{
+  // Synthetic local project only. No production project name, IDs, or bindings.
+  "name": "made-to-gather-publishing-proof-local",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-08-04",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "PUBLISHING_PROOF_ENABLED": "true",
+    "HOST_AUTH_DISABLED": "true",
+    "PUBLISHING_LOCAL_OWNER": "local-publishing-proof"
+  },
+  "d1_databases": [
+    {
+      "binding": "PUBLISHING_DB",
+      "database_name": "publishing-proof-local",
+      "database_id": "00000000-0000-4000-8000-000000000002",
+      "migrations_dir": "publishing-migrations"
+    },
+    {
+      "binding": "DB",
+      "database_name": "publishing-legacy-fixture",
+      "database_id": "00000000-0000-4000-8000-000000000003",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "PHOTOS", "bucket_name": "publishing-legacy-photos-fixture" }
+  ]
+}
