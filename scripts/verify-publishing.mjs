@@ -32,6 +32,7 @@ const guest = `/invitations/${event.slug}/`;
 const preview = `${host}/preview`;
 const submit = `${guest}rsvp`;
 const incomplete = { version: 1, title: 'Synthetic invitation', timeZone: 'America/Los_Angeles' };
+const edit = `${host}/invitation`;
 const complete = {
   title: 'Synthetic invitation', hostName: 'Synthetic host', details: 'Original test details',
   timeZone: 'America/Los_Angeles', time: '14:30', date: '2027-07-16', location: 'Test garden',
@@ -40,24 +41,33 @@ const complete = {
 await send(guest, 404);
 await send(submit, 404, { revisionId: crypto.randomUUID(), submissionId: crypto.randomUUID(), attendance: 'yes' });
 await send(preview, 200);
-await send(`${host}/details`, 200, incomplete);
+await send(edit, 200, incomplete);
 const invalidPublish = await (await send(`${host}/publish`, 422, { version: 2, confirm: 'on' })).json();
 assert.ok(invalidPublish.fields.hostName && invalidPublish.fields.location);
-await send(`${host}/details`, 409, incomplete);
-await send(`${host}/details`, 422, { ...complete, version: 2, date: '2027-02-30' });
-await send(`${host}/details`, 200, { ...complete, version: 2 });
+const conflict = await (await send(edit, 409, { ...incomplete, title: 'Older edit' })).json();
+assert.equal(conflict.latest.version, 2);
+assert.equal(conflict.latest.fields.title, incomplete.title);
+assert.equal((await (await send(host, 200)).json()).draft_title, incomplete.title);
+await send(edit, 422, { ...complete, version: 2, date: '2027-02-30' });
+await send(edit, 200, { ...complete, version: 2 });
 
 const validPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==', 'base64');
-function imageForm(version, alt, bytes = validPng) {
+function imageForm(version, alt, bytes = validPng, details = complete) {
   const form = new FormData();
+  for (const [key, value] of Object.entries(details)) form.set(key, value);
   form.set('version', String(version));
+  form.set('altReviewed', 'on');
   form.set('alt', alt);
   form.set('image', new Blob([bytes], { type: 'image/png' }), 'fixture.png');
   return form;
 }
-await send(`${host}/artwork`, 422, imageForm(3, ''));
-await send(`${host}/artwork`, 422, imageForm(3, 'Synthetic artwork', Buffer.from('not an image')));
-const withArt = await (await send(`${host}/artwork`, 200, imageForm(3, 'Synthetic artwork'))).json();
+await send(edit, 422, imageForm(3, ''));
+await send(edit, 422, imageForm(3, 'Synthetic artwork', Buffer.from('not an image')));
+const unreviewed = imageForm(3, 'Synthetic artwork');
+unreviewed.delete('altReviewed');
+const reviewError = await (await send(edit, 422, unreviewed)).json();
+assert.ok(reviewError.fields.altReviewed);
+const withArt = await (await send(edit, 200, imageForm(3, 'Synthetic artwork'))).json();
 const draftArtwork = `${host}/artwork/${withArt.draft_artwork_id}`;
 await send(draftArtwork, 200);
 await send(`${guest}artwork/${crypto.randomUUID()}/${withArt.draft_artwork_id}`, 404);
@@ -91,10 +101,8 @@ const simultaneousRsvp = { ...rsvp, submissionId: crypto.randomUUID() };
 const results = await Promise.all([fetch(request(submit, simultaneousRsvp)), fetch(request(submit, simultaneousRsvp))]);
 assert.deepEqual(results.map((result) => result.status).sort(), [200, 201]);
 
-const edited = await (await send(`${host}/details`, 200, {
-  ...complete, version: first.version, details: 'Revised test details <sample>',
-})).json();
-const replaced = await (await send(`${host}/artwork`, 200, imageForm(edited.version, 'Revised artwork'))).json();
+const revised = { ...complete, title: 'New pending title', details: 'Revised test details <sample>' };
+const replaced = await (await send(edit, 200, imageForm(first.version, 'Revised artwork', validPng, revised))).json();
 await send(draftArtwork, 404);
 await send(firstArt, 200);
 await send(`${guest}artwork/${first.published_revision_id}/${replaced.draft_artwork_id}`, 404);
@@ -105,10 +113,20 @@ assert.match(await (await send(guest, 200)).text(), /Original test details/);
 const closed = await (await send(`${host}/rsvp`, 200, {
   ...settings, version: replaced.version, rsvpOpen: '',
 })).json();
+const beforePublish = await (await send('/host/publishing/', 200)).json();
+const dashboardEvent = beforePublish.find(({ id }) => id === event.id);
+assert.equal(dashboardEvent.live_title, complete.title);
+assert.equal(dashboardEvent.draft_title, revised.title);
+assert.equal(dashboardEvent.live_rsvp_open, 1);
+assert.equal(dashboardEvent.draft_rsvp_open, 0);
+const publishReview = await fetch(base + `${host}/publish`);
+assert.match(await publishReview.text(), /Live now[\s\S]*After publishing these changes[\s\S]*Revised test details/);
 const second = await (await publish(closed.version)).json();
 assert.equal(second.slug, first.slug);
 assert.notEqual(second.published_revision_id, first.published_revision_id);
-assert.match(await (await send(guest, 200)).text(), /Revised test details &lt;sample&gt;/);
+const revisedGuest = await (await send(guest, 200)).text();
+assert.match(revisedGuest, /Revised test details &lt;sample&gt;/);
+assert.match(revisedGuest, /alt="Revised artwork"/);
 await send(firstArt, 404);
 await send(submit, 409, { ...rsvp, revisionId: second.published_revision_id });
 
@@ -124,8 +142,19 @@ assert.equal(third.slug, first.slug);
 await send(guest, 200);
 await send(submit, 409, { ...rsvp, revisionId: third.published_revision_id });
 await send(submit, 201, { ...rsvp, revisionId: third.published_revision_id, submissionId: crypto.randomUUID() });
-await send(`${host}/unpublish`, 200, { version: third.version, confirm: 'on' });
-assert.match(await (await send('/host/publishing/', 200)).text(), /has_published/);
+const liveReplacement = `${guest}artwork/${third.published_revision_id}/${replaced.draft_artwork_id}`;
+const removed = await (await send(edit, 200, { ...revised, version: third.version, removeArtwork: 'on' })).json();
+assert.equal(removed.draft_artwork_id, null);
+await send(`${host}/artwork/${replaced.draft_artwork_id}`, 404);
+await send(liveReplacement, 200);
+const fourth = await (await publish(removed.version)).json();
+await send(liveReplacement, 404);
+assert.doesNotMatch(await (await send(guest, 200)).text(), /class="invite-art"/);
+await send(`${host}/unpublish`, 200, { version: fourth.version, confirm: 'on' });
+const offlineDashboard = await (await send('/host/publishing/', 200)).json();
+const offlineEvent = offlineDashboard.find(({ id }) => id === event.id);
+assert.equal(offlineEvent.published_revision_id, null);
+assert.equal(offlineEvent.live_rsvp_open, null);
 console.log('Local Pages, D1, and R2 passed: partial draft, field validation, artwork privacy and replacement, confirmed publication, RSVP settings, concurrency, edit isolation, and same-link republish.');
 
 const crossOrigin = await fetch(new Request(base + `${host}/details`, {
@@ -153,7 +182,7 @@ assert.equal((await hostCheck(preview, undefined)).status, 403);
 assert.equal((await hostCheck(preview, owner)).status, 200);
 assert.equal((await hostCheck(preview, other)).status, 404);
 assert.equal((await hostCheck(draftArtwork, other)).status, 404);
-for (const action of ['details', 'artwork', 'rsvp', 'publish', 'unpublish']) {
+for (const action of ['invitation', 'details', 'artwork', 'rsvp', 'publish', 'unpublish']) {
   assert.equal((await hostCheck(`${host}/${action}`, other, { version: 1 })).status, 404);
 }
 assert.equal((await hostCheck(preview, owner, undefined, { PUBLISHING_DB: null })).status, 503);

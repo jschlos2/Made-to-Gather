@@ -3,7 +3,7 @@ import { editorFields, fieldError, missingPublicationFields, PublishingError, va
 export { PublishingError };
 const hostFields = 'id, slug, version, draft_title, draft_details, draft_rsvp_open, published_revision_id, draft_editor, draft_artwork_id, draft_artwork_alt, has_published';
 const hostSelect = `
-  SELECT e.*, r.rsvp_open AS live_rsvp_open,
+  SELECT e.*, r.rsvp_open AS live_rsvp_open, r.title AS live_title, r.editor AS live_editor,
     CASE WHEN r.id IS NOT NULL AND (
       e.draft_title != r.title OR e.draft_details != r.details OR e.draft_rsvp_open != r.rsvp_open
       OR e.draft_editor != r.editor OR e.draft_artwork_id IS NOT r.artwork_id
@@ -46,13 +46,13 @@ export async function listOwnedEvents(db, ownerId) {
 
 export function checkVersion(event, expectedVersion) {
   if (!Number.isSafeInteger(expectedVersion) || expectedVersion !== event.version) {
-    throw new PublishingError(409, 'This event changed. Reload before trying again.');
+    throw new PublishingError(409, 'A newer draft was saved while you were editing.');
   }
 }
 
 function requireChangedEvent(event) {
   if (!event) {
-    throw new PublishingError(409, 'This event changed. Reload before trying again.');
+    throw new PublishingError(409, 'A newer draft was saved while you were editing.');
   }
   return event;
 }
@@ -61,9 +61,14 @@ export async function changeOwnedEvent(db, id, ownerId, action, input) {
   const event = await getOwnedEvent(db, id, ownerId);
   checkVersion(event, input.version);
   const editor = editorFields(event.draft_editor);
-  if (action === 'details') {
+  if (action === 'details' || action === 'invitation') {
     const { title, details, ...fields } = validateDetails(input);
     const content = JSON.stringify({ ...editor, ...fields });
+    if (action === 'invitation') {
+      return updateDraft(db, id, ownerId, event.version,
+        'draft_title = ?, draft_details = ?, draft_editor = ?, draft_artwork_id = ?, draft_artwork_alt = ?',
+        [title, details, content, input.artworkId, input.alt]);
+    }
     return updateDraft(db, id, ownerId, event.version, 'draft_title = ?, draft_details = ?, draft_editor = ?', [title, details, content]);
   }
   if (action === 'rsvp') {
