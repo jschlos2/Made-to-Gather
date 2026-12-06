@@ -68,11 +68,12 @@
         const spread = (Math.random() - .5) * 2;
         const soft = Math.random() < .16;
         dust.push({
-          x: px + (Math.random() - .5) * 26,
-          y: py + (Math.random() - .5) * 26,
+          // wider scatter: born in a ~70px cloud around the path, then thrown out sideways
+          x: px + (Math.random() - .5) * 70,
+          y: py + (Math.random() - .5) * 70,
           // a little backwash behind the cursor + sideways scatter + the wind
-          vx: -dirX * Math.random() * .05 + -dirY * spread * .06 + WIND.x,
-          vy: -dirY * Math.random() * .05 + dirX * spread * .06 + WIND.y,
+          vx: -dirX * Math.random() * .07 + -dirY * spread * .16 + (Math.random() - .5) * .05 + WIND.x,
+          vy: -dirY * Math.random() * .07 + dirX * spread * .16 + (Math.random() - .5) * .05 + WIND.y,
           t: now,
           life: 1400 + Math.random() * 1200,
           r: soft ? 4 + Math.random() * 5 : 1.2 + Math.random() * 1.8,
@@ -183,7 +184,7 @@
         const drag = 1 - Math.min(ms / 1400, .6);
         const px = d.x + d.vx * ms * drag;
         // flutter: each flake sways side to side (growing as it slows) and drifts gently down
-        const sway = Math.sin(ms * (.004 + d.seed * .004) + d.seed * 20) * (3 + 9 * Math.min(ms / 900, 1));
+        const sway = Math.sin(ms * (.004 + d.seed * .004) + d.seed * 20) * (4 + 14 * Math.min(ms / 900, 1));
         const px2 = px + sway;
         const py = d.y + d.vy * ms * drag + .000018 * ms * ms;
         const fade = (1 - age) ** .9 * Math.min(1, age * 10 + .3);
