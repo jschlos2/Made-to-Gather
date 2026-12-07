@@ -121,7 +121,7 @@ if (form instanceof HTMLFormElement) {
       term.textContent = field.labels?.[0]?.textContent.trim() || name;
       const description = document.createElement('dd');
       const print = (value) => typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value === '' || value == null ? 'Blank' : value);
-      description.textContent = `Newer saved: ${print(value)} · Your attempt: ${print(attempted)}`;
+      description.textContent = `Newer saved version: ${print(value)}\nYour edits: ${print(attempted)}`;
       compare.append(term, description);
     }
     if (artwork && (artwork.hasFile() || artwork.isRemoving() || (current.artworkUrl || '') !== artwork.savedUrl())) {
@@ -209,11 +209,12 @@ if (form instanceof HTMLFormElement) {
       const result = await fetch(form.action, { method: 'POST', headers: { Accept: 'application/json' }, body });
       const payload = await result.json();
       if (!result.ok) {
-        setState('Save failed', 'failed');
         if (result.status === 409 && payload.latest) {
+          setState('Updated elsewhere', 'unsaved');
           showConflict(payload.latest, data);
           return;
         }
+        setState('Save failed', 'failed');
         showErrors(payload.error || 'Could not save. Your edits are still here.', payload.fields);
         focus = summary;
         return;
@@ -251,7 +252,7 @@ function bindArtwork(form, onEdit) {
   const reviewed = form.elements.namedItem('altReviewed');
   const remove = form.elements.namedItem('removeArtwork');
   const preview = section.querySelector('[data-art-preview]');
-  const empty = section.querySelector('[data-art-empty]');
+  const pickerLabel = section.querySelector('[data-art-picker-label]');
   const state = section.querySelector('[data-art-state]');
   const feedback = section.querySelector('[data-upload-status]');
   const cancel = section.querySelector('[data-cancel-artwork]');
@@ -276,11 +277,11 @@ function bindArtwork(form, onEdit) {
     else preview.removeAttribute('src');
     preview.alt = description;
     preview.hidden = !src;
-    empty.hidden = Boolean(src);
+    pickerLabel.textContent = prepared ? 'Choose a different image' : src ? 'Replace artwork' : 'Add your artwork';
   }
 
   function setSavedDisplay() {
-    state.textContent = savedUrl ? 'Saved draft artwork' : 'No artwork added';
+    state.textContent = savedUrl ? 'Saved draft artwork' : '';
     showImage(savedUrl, alt.value);
     cancel.hidden = true;
     removeButton.hidden = !savedUrl;

@@ -90,6 +90,11 @@ export function onRequest(context) {
         }
         return serveArtwork(env, artworkId);
       }
+      if (step === 'thumbnail') {
+        const thumbnail = event.published_revision_id ? event.live_artwork_id : event.draft_artwork_id;
+        if (!thumbnail) throw new PublishingError(404, 'Artwork not found.');
+        return serveArtwork(env, thumbnail);
+      }
       if (!step) return api ? json(event) : redirect(`${base}/invitation`);
       if (step === 'details') return redirect(`${base}/invitation#event-details`);
       if (step === 'artwork') return redirect(`${base}/invitation#invitation-artwork`);

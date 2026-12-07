@@ -34,7 +34,10 @@ export function dashboard(events) {
   ${items.map((event) => {
     const fields = editorFields(event.published_revision_id ? event.live_editor : event.draft_editor);
     const title = (event.published_revision_id ? event.live_title : event.draft_title) || 'Untitled event';
-    return `<article class="event-card"><div class="event-icon" aria-hidden="true">✳</div><div class="event-info">
+    const artwork = event.published_revision_id ? event.live_artwork_id : event.draft_artwork_id;
+    return `<article class="event-card"><div class="event-thumb" aria-hidden="true">${artwork
+      ? `<img src="${eventPath(event)}/thumbnail" alt="" loading="lazy" decoding="async">`
+      : '<span class="event-thumb-empty">✳</span>'}</div><div class="event-info">
     <h3><a href="${eventPath(event)}">${esc(title)}</a></h3>
     ${fields.date ? `<p>${esc(displayDate(fields.date))}</p>` : '<p>Date to be added</p>'}
     <div class="badges">${cardBadges(event)}</div></div>
@@ -98,13 +101,13 @@ function form(event, section, fields, { next, label, error } = {}) {
   return `<form class="editor-form" method="post" action="${eventPath(event)}/${section}"
     data-draft-form ${error ? 'data-unsaved' : ''} ${invitation ? 'enctype="multipart/form-data" data-artwork-form' : ''}>
     ${versionField(event)}
-    <div class="save-strip"><p class="save-state ${error ? 'failed' : 'saved'}" data-save-state role="status" aria-live="polite" aria-atomic="true">${error ? 'Save failed' : 'Saved'}</p>
+    <div class="save-strip"><p class="save-state ${error ? 'failed' : 'saved'}" data-save-state role="status" aria-live="polite" aria-atomic="true">${error?.status === 409 ? 'Updated elsewhere' : error ? 'Save failed' : 'Saved'}</p>
     <button class="primary">${label}</button></div>
     <section class="callout conflict" data-conflict tabindex="-1" aria-labelledby="conflict-title" aria-describedby="conflict-note" hidden>
-      <h2 id="conflict-title">A newer draft is available</h2><p id="conflict-note">Your edits are still here. Compare the values on this step. Keeping your edits won’t save them until you choose Save again.</p>
+      <h2 id="conflict-title">This event was updated elsewhere.</h2><p id="conflict-note">Your edits are still here. Review the differences below. You can load the other version or keep editing yours and save it when you’re ready.</p>
       <div class="conflict-values" data-conflict-values></div>
       <div class="conflict-actions"><button type="button" class="outline" data-keep-edits>Keep my edits</button>
-      <button type="button" class="quiet" data-use-saved>Use newer saved draft</button></div>
+      <button type="button" class="quiet" data-use-saved>Load newer saved version</button></div>
     </section>
     <fieldset class="draft-fields"><legend class="sr-only">${invitation ? 'Invitation fields' : 'RSVP settings'}</legend>${fields}</fieldset>
     <div class="step-exit"><a href="${eventPath(event)}/${next}">${next === 'rsvp' ? 'Next: RSVP settings' : 'Next: Preview invitation'} →</a></div>
@@ -130,13 +133,15 @@ function artworkFields(event, fields, errors) {
     data-artwork data-saved-src="${url}" data-saved-alt="${esc(event.draft_artwork_alt)}">
   <h2 id="invitation-artwork">Invitation artwork <span class="optional">Optional</span></h2>
   <p class="help">Artwork stays in your draft until you publish.</p>
-  <div class="art-stage"><img data-art-preview ${url ? `src="${url}"` : 'hidden'} alt="${esc(event.draft_artwork_alt)}">
-  <div data-art-empty ${url ? 'hidden' : ''}><span class="art-icon" aria-hidden="true">✳</span><strong>Make it your own</strong><span>Your invitation artwork will appear here.</span></div></div>
-  <p class="art-state" data-art-state role="status">${url ? 'Saved draft artwork' : 'No artwork added'}</p>
-  <div class="field"><label for="image">Choose artwork</label>
-  <input type="file" id="image" name="image" accept="image/png,image/jpeg,image/webp" ${validity('image', true, errors)}>
-  ${help('image', 'PNG, JPG, or WebP up to 6 MB.', errors)}
-  <p class="art-feedback" role="status" data-upload-status hidden></p></div>
+  <div class="art-stage">
+    <img data-art-preview ${url ? `src="${url}"` : 'hidden'} alt="${esc(event.draft_artwork_alt)}">
+    <label class="art-picker" for="image"><span class="art-picker-copy"><strong id="image-label" data-art-picker-label>${url ? 'Replace artwork' : 'Add your artwork'}</strong>
+    <span id="image-hint">PNG, JPG, or WebP up to 6 MB</span></span>
+    <input type="file" id="image" name="image" accept="image/png,image/jpeg,image/webp" aria-labelledby="image-label" ${validity('image', true, errors)}></label>
+  </div>
+  ${help('image', '', errors)}
+  <p class="art-state" data-art-state role="status">${url ? 'Saved draft artwork' : ''}</p>
+  <p class="art-feedback" role="status" data-upload-status hidden></p>
   <div data-alt-field ${url || errors.alt || errors.altReviewed ? '' : 'hidden'}>${input('alt', 'Image description (alt text)', 'maxlength="180" placeholder="e.g. A watercolor garden with pink flowers"', fields.alt, errors, 'Describe the image for someone who can’t see it. Keep essential event details in the invitation text too.')}</div>
   <div data-alt-review ${errors.altReviewed ? '' : 'hidden'}>${checkbox('altReviewed', 'I’ve checked that this description matches the new image.', false, '', errors)}${help('altReviewed', '', errors)}</div>
   <input type="hidden" name="removeArtwork" value="">
@@ -146,8 +151,7 @@ function artworkFields(event, fields, errors) {
 }
 
 function invitationEditor(event, fields, errors, error) {
-  const links = '<nav class="invitation-links" aria-label="Invitation sections"><a href="#event-details">Event details</a><a href="#invitation-artwork">Artwork (optional)</a></nav>';
-  return links + form(event, 'invitation', detailsFields(fields, errors) + artworkFields(event, fields, errors),
+  return form(event, 'invitation', detailsFields(fields, errors) + artworkFields(event, fields, errors),
     { next: 'rsvp', label: 'Save invitation', error });
 }
 
@@ -214,6 +218,15 @@ function publishScreen(event, fields, errors, origin, action) {
   const ready = !Object.keys(missing).length;
   const live = Boolean(event.published_revision_id);
   const href = origin + publicPath(event);
+  const consequences = [];
+  if (live && Boolean(event.live_rsvp_open) !== fields.rsvpOpen) {
+    consequences.push(fields.rsvpOpen
+      ? 'Publishing these changes will reopen RSVPs. Guests with the link will be able to respond again.'
+      : 'Publishing these changes will close RSVPs. Guests can still see the invitation, and existing responses will be kept.');
+  }
+  if (live && editorFields(event.live_editor).location !== fields.location) {
+    consequences.push('Publishing these changes will change the location guests see. Guests using the existing link will see the updated location.');
+  }
   const publishErrors = action === 'unpublish' ? {} : errors;
   const unpublishErrors = action === 'unpublish' && errors.confirm ? { 'offline-confirm': errors.confirm } : {};
   return `<section class="callout publish-checklist" aria-labelledby="publish-checklist">
@@ -226,6 +239,8 @@ function publishScreen(event, fields, errors, origin, action) {
   <label for="share-link">Live invitation link</label><div class="share-row"><input id="share-link" readonly value="${esc(href)}"><button class="outline" type="button" data-copy>Copy link</button></div>
   <p class="help" data-copy-status role="status"></p><a href="${esc(href)}">Open live invitation ↗</a>` :
   '<p>No public invitation. Guests can’t open the link or RSVP.</p>'}</section>
+  ${ready && consequences.length ? `<section class="callout publish-consequences" aria-labelledby="guest-changes">
+  <h2 id="guest-changes">What changes for guests</h2><ul>${consequences.map(message => `<li>${message}</li>`).join('')}</ul></section>` : ''}
   <section class="review"><h2>After publishing these changes</h2><p>Anyone with the link, including someone it’s forwarded to, can see the title, host name, date, time, location, artwork, and message below. If RSVPs are open, anyone with the link can respond.</p>
   <dl><div><dt>Event</dt><dd>${esc(event.draft_title || 'To be added')}</dd></div>
   <div><dt>Hosted by</dt><dd>${esc(fields.hostName || 'To be added')}</dd></div>
@@ -244,7 +259,7 @@ function publishScreen(event, fields, errors, origin, action) {
 }
 
 const copy = {
-  invitation: ['Your invitation', 'Set the scene for your gathering.'],
+  invitation: ['Your invitation'],
   rsvp: ['RSVP setup', 'Choose how guests respond and what you need to know before the event.'],
   preview: ['Preview invitation', 'See the invitation guests will receive using your most recently saved changes.'],
   publish: ['Review & publish', 'Check the details, choose when to go live, and get a link to share.'],
@@ -269,11 +284,11 @@ export function editorScreen(event, section, { origin, values, error, mode = 'de
     rsvp: () => rsvpScreen(event, fields, errors, error), preview: () => previewScreen(event, fields, mode),
     publish: () => publishScreen(event, fields, errors, origin, action),
   };
-  return page(copy[section][0], `<div class="workspace"><aside class="rail"><a class="back" href="/host/publishing/">← All events</a>
+  return page(copy[section][0], `<div class="workspace ${section === 'invitation' ? 'invitation-workspace' : ''}"><aside class="rail"><a class="back" href="/host/publishing/">← All events</a>
   <p class="rail-event">${esc(event.draft_title || 'Untitled event')}</p>
   <nav aria-label="Event setup"><ol>${steps.map(([key, label], index) => `<li>
-    <a href="${eventPath(event)}/${key}" ${section === key ? 'aria-current="step"' : ''}><span class="step-number">${index + 1}</span>${label}</a></li>`).join('')}</ol></nav>
-  </aside><section class="panel"><header class="panel-heading"><h1>${copy[section][0]}</h1><p>${copy[section][1]}</p></header>
+    <a href="${eventPath(event)}/${key}" ${section === key ? 'aria-current="step"' : ''}><span class="step-number" aria-hidden="true">${index + 1}</span>${label}</a></li>`).join('')}</ol></nav>
+  </aside><section class="panel"><header class="panel-heading"><h1>${copy[section][0]}</h1>${section === 'invitation' ? '<a class="art-jump" href="#invitation-artwork">Artwork <span aria-hidden="true">↓</span></a>' : `<p>${copy[section][1]}</p>`}</header>
   ${summary(error, action)}
   ${notice && section === 'publish' ? `<p class="notice" role="status">✓ ${esc(notice)}</p>` : ''}
   ${panels[section]()}</section></div>

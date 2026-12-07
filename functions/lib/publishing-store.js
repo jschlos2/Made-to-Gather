@@ -3,7 +3,7 @@ import { editorFields, fieldError, missingPublicationFields, PublishingError, va
 export { PublishingError };
 const hostFields = 'id, slug, version, draft_title, draft_details, draft_rsvp_open, published_revision_id, draft_editor, draft_artwork_id, draft_artwork_alt, has_published';
 const hostSelect = `
-  SELECT e.*, r.rsvp_open AS live_rsvp_open, r.title AS live_title, r.editor AS live_editor,
+  SELECT e.*, r.rsvp_open AS live_rsvp_open, r.title AS live_title, r.editor AS live_editor, r.artwork_id AS live_artwork_id,
     CASE WHEN r.id IS NOT NULL AND (
       e.draft_title != r.title OR e.draft_details != r.details OR e.draft_rsvp_open != r.rsvp_open
       OR e.draft_editor != r.editor OR e.draft_artwork_id IS NOT r.artwork_id
@@ -46,13 +46,13 @@ export async function listOwnedEvents(db, ownerId) {
 
 export function checkVersion(event, expectedVersion) {
   if (!Number.isSafeInteger(expectedVersion) || expectedVersion !== event.version) {
-    throw new PublishingError(409, 'A newer draft was saved while you were editing.');
+    throw new PublishingError(409, 'This event was updated elsewhere.');
   }
 }
 
 function requireChangedEvent(event) {
   if (!event) {
-    throw new PublishingError(409, 'A newer draft was saved while you were editing.');
+    throw new PublishingError(409, 'This event was updated elsewhere.');
   }
   return event;
 }

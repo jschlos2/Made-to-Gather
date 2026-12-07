@@ -79,8 +79,6 @@ input[type=file]::file-selector-button{font:inherit;font-weight:700;border:0;bor
 .artwork-setup{display:grid;gap:1rem;min-width:0}
 .art-stage{border:1px dashed #a4b2a0;border-radius:.55rem;background:#edf0e3;min-height:12rem;display:grid;place-items:center;padding:1rem;overflow:hidden}
 .art-stage img{display:block;max-width:100%;max-height:18rem;object-fit:contain}
-.art-stage [data-art-empty]{display:grid;justify-items:center;gap:.3rem;color:var(--sub);text-align:center}
-.art-icon{font-size:2rem;color:var(--accent)}
 .preview-tools{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.9rem;font-size:.88rem}
 .preview-tools nav{display:flex;background:var(--paper);border:1px solid var(--line);border-radius:100px;padding:3px}
 .preview-tools a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.35rem .83rem;border-radius:100px;text-decoration:none;font-weight:700}
@@ -127,8 +125,6 @@ dd{margin:.15rem 0 0;overflow-wrap:anywhere}
 }
 @media(max-width:410px){.field-grid{gap:.55rem}.editor-form>.field-grid{grid-template-columns:1fr}.share-row input{flex-basis:100%}}
 
-.invitation-links{display:flex;gap:1rem;flex-wrap:wrap;margin:0 0 .65rem;font-size:.88rem;font-weight:700}
-.invitation-links a,.step-exit a{display:inline-flex;align-items:center;min-height:44px}
 .draft-fields{padding:0;border:0;margin:0;min-width:0;display:grid;gap:1.2rem}
 .draft-fields:disabled{opacity:.72}
 .save-strip{display:flex;align-items:center;justify-content:space-between;gap:.6rem;position:sticky;top:0;z-index:2;background:var(--white);padding:.45rem 0 .65rem;border-bottom:1px solid var(--line)}
@@ -174,3 +170,43 @@ button:disabled{cursor:wait;opacity:.65}
 .discard-dialog::backdrop{background:#1e332bb3}
 .discard-dialog h2{margin-bottom:.65rem}
 .discard-dialog form{display:flex;gap:.55rem;flex-wrap:wrap;margin-top:1rem}
+
+/* Keep the native file input keyboard-operable across the entire artwork surface. */
+.art-stage{position:relative;display:grid;gap:.65rem;min-height:10rem;padding:.9rem;border-color:#9da996;background:#f0f2e7;text-align:center}
+.art-stage:hover,.art-stage:focus-within{border-color:var(--moss);background:#e7ede0}
+.art-stage:focus-within{outline:3px solid var(--accent);outline-offset:3px}
+.art-stage img{max-height:20rem;width:auto;height:auto;min-width:0}
+.art-picker{display:grid;place-items:center;align-self:stretch;min-height:44px;cursor:pointer}
+.art-picker-copy{display:grid;gap:.15rem;justify-items:center}
+.art-picker-copy strong{color:var(--moss);text-decoration:underline;text-underline-offset:.18em}
+.art-picker-copy span{color:var(--sub);font-size:.78rem}
+.art-picker::before{content:"";position:absolute;inset:0}
+.art-picker input[type=file]{position:absolute;inset:auto;width:1px;height:1px;min-height:0;padding:0;opacity:0;pointer-events:none}
+.art-state:empty{display:none}
+.event-thumb{position:relative;display:grid;place-items:center;flex:0 0 auto;width:4rem;height:4.65rem;border:1px solid #d3d6c7;border-radius:.36rem;background:#eef0e5;padding:.22rem;overflow:hidden}
+.event-thumb img{width:100%;height:100%;min-height:0;object-fit:contain}
+.event-thumb-empty{display:grid;place-items:center;width:100%;height:100%;border:1px solid #d5c9b3;border-radius:.2rem;background:#f6ecda;color:var(--accent);font-size:1.2rem}
+.event-info{min-width:0;overflow-wrap:anywhere}
+.publish-consequences h2{font-size:1.65rem}
+.publish-consequences ul{margin:.55rem 0 0;padding-inline-start:1.35rem}
+.publish-consequences li+li{margin-top:.4rem}
+.invitation-workspace .panel-heading{display:flex;align-items:center;justify-content:space-between;gap:.45rem}
+.art-jump,.rail .back,.step-exit a{display:inline-flex;align-items:center;min-height:44px}
+.art-jump{flex:none;gap:.25rem;font-size:.88rem;font-weight:700}
+@media(max-width:720px){
+ .host-app:has(.invitation-workspace) .top{height:49px}
+ .shell:has(.invitation-workspace){padding-top:.35rem}
+ .invitation-workspace{gap:.55rem}
+ .invitation-workspace .rail nav{margin:0;padding-top:.2rem}
+ .invitation-workspace .rail ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.2rem}
+ .invitation-workspace .rail li a{justify-content:center;padding-inline:.15rem}
+ .invitation-workspace .step-number{display:none}
+ .invitation-workspace .panel{padding-top:.65rem}
+ .invitation-workspace .panel-heading{margin-bottom:.2rem;padding-bottom:.35rem}
+ .invitation-workspace .panel-heading h1{font-size:clamp(1.9rem,8vw,2.55rem)}
+ .invitation-workspace .editor-form{gap:.65rem}
+ .invitation-workspace #event-details{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .invitation-workspace .save-strip{padding-top:.2rem}
+ .event-card{padding:.85rem;gap:.65rem}
+ .event-thumb{width:3.25rem;height:4rem}
+}
